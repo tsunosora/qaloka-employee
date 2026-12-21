@@ -3,6 +3,11 @@ import { json, route } from "@/lib/http";
 import { keadaanPortal } from "@/lib/services/portal/keadaan";
 import { getSetting } from "@/lib/settings";
 import { SETELAN_LUAR, luarDiizinkan } from "@/lib/services/absen-hp/aturan";
+import { jamPulangTerjadwal } from "@/lib/services/absen-hp/pulang";
+import { loadShiftConfig } from "@/lib/services/attendance/shift";
+import { jadwalEfektif } from "@/lib/services/jadwal-shift/efektif";
+import { toYmd } from "@/lib/services/leave/service";
+import { muatPetaJamMagang } from "@/lib/services/magang/jam-kerja-db";
 
 type Ctx = { params: Promise<{ token: string }> };
 
@@ -41,6 +46,24 @@ export const GET = route<Ctx>(async (req, ctx) => {
     getSetting(SETELAN_LUAR),
   ]);
 
+  // Jam pulang terjadwal (hanya bila sudah masuk) — HP bertanya dulu kalau "Pulang" ditekan lebih awal.
+  let jamPulang: string | null = null;
+  const masuk = hariIni.find((a) => a.scanType === "in")?.scanDate;
+  if (masuk) {
+    const hari = toYmd(awalHari);
+    const shiftConfig = await loadShiftConfig();
+    const [jadwal, magang] = await Promise.all([
+      jadwalEfektif(prisma, [employee.id], hari, hari),
+      muatPetaJamMagang(prisma, shiftConfig.lateToleranceMinutes, [employee.id]),
+    ]);
+    jamPulang = jamPulangTerjadwal({
+      masuk,
+      jamMagang: magang.get(employee.id, hari),
+      jamBebas: jadwal.get(employee.id, hari).schedule?.flexibleHours ?? false,
+      shiftConfig,
+    });
+  }
+
   return json({
     ...publik,
     absen: {
@@ -59,6 +82,7 @@ export const GET = route<Ctx>(async (req, ctx) => {
         jarakM: p.jarakM < 0 ? null : p.jarakM,
       })),
       lokasi,
+      jamPulang,
       hariIni: hariIni.map((a) => ({
         id: a.id,
         jam: a.scanDate,

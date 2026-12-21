@@ -7,7 +7,7 @@ import { PinGate } from "@/components/portal/PinGate";
 import { NamaMerek, UbinLogo } from "@/components/QendaliMark";
 import { IconAlert, IconCheck, IconClock } from "@/components/ui/icons";
 import type { PortalState } from "@/components/portal/types";
-import { bacaLokasi, idPerangkat, jamDari, kecilkan, pesanDari, pesanFotoGagal, teksJarak } from "@/components/absen/peramban";
+import { bacaLokasi, idPerangkat, jamDari, kecilkan, pesanDari, pesanFotoGagal, pulangAwal, teksJarak } from "@/components/absen/peramban";
 import { RekapTim } from "@/components/absen/RekapTim";
 import { KameraSelfie } from "@/components/absen/KameraSelfie";
 
@@ -17,6 +17,7 @@ type Absen = {
   tim: boolean;
   bolehLuar: boolean;
   pengajuan: Pengajuan[];
+  jamPulang?: string | null;
   lokasi: { id: number; nama: string; radiusM: number; wajibQr: boolean }[];
   hariIni: { id: number; jam: string; jenis: string | null; lewat: "hp" | "tim" | "mesin" }[];
 };
@@ -37,7 +38,7 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
   const { token } = use(params);
   const [keadaan, setKeadaan] = useState<Keadaan | null>(null);
   const [tidakSah, setTidakSah] = useState(false);
-  const [langkah, setLangkah] = useState<"diam" | "lokasi" | "foto" | "kamera" | "kirim" | "qr" | "luar">("diam");
+  const [langkah, setLangkah] = useState<"diam" | "konfirmasi" | "lokasi" | "foto" | "kamera" | "kirim" | "qr" | "luar">("diam");
   const [alasan, setAlasan] = useState("");
   const [pesan, setPesan] = useState<{ ok: boolean; teks: string } | null>(null);
   // Layar "Absen tim" untuk PIC lapangan = rekap harian tim (components/absen/RekapTim.tsx).
@@ -61,6 +62,13 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
   // dibaca dulu dan butuh beberapa detik, kamera diam-diam tidak terbuka dan tombolnya macet.
   function mulai() {
     setPesan(null);
+    const a = keadaan?.absen;
+    // Pulang sebelum jadwal: tanya dulu, SEBELUM kamera (bawaan maupun di halaman) terbuka.
+    if (a && a.hariIni.length % 2 === 1 && pulangAwal(a.jamPulang)) return setLangkah("konfirmasi");
+    bukaKamera();
+  }
+
+  function bukaKamera() {
     if (!("geolocation" in navigator)) return setPesan({ ok: false, teks: "HP ini tidak bisa membaca lokasi." });
     tertunda.current = null;
     setLangkah("foto");
@@ -190,7 +198,7 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
   }
 
   const a = keadaan.absen;
-  const sibuk = langkah === "lokasi" || langkah === "kirim";
+  const sibuk = langkah === "konfirmasi" || langkah === "lokasi" || langkah === "kirim";
   const sudahMasuk = (a?.hariIni.length ?? 0) % 2 === 1;
 
   return (
@@ -239,7 +247,8 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
 
           <input ref={fotoInput} type="file" accept="image/*" capture="user" className="hidden" onChange={fotoDipilih} />
 
-          {pesan && (
+          {/* Saat kamera di halaman terbuka, sebabnya pindah ke panel kamera — ajakan utamanya "Ambil foto". */}
+          {pesan && langkah !== "kamera" && (
             <p className="mt-4 flex items-start gap-2 rounded-xl px-3 py-2 text-left text-sm" style={soft(pesan.ok ? "var(--success)" : "var(--danger)")}>
               {pesan.ok ? <IconCheck className="mt-0.5 shrink-0" /> : <IconAlert className="mt-0.5 shrink-0" />}
               <span>{pesan.teks}</span>
@@ -249,7 +258,20 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
 
         {layarTim && a?.tim && <RekapTim token={token} onTutup={() => setLayarTim(false)} />}
 
-        {langkah === "kamera" && <KameraSelfie onFoto={lanjutkan} onBatal={() => setLangkah("diam")} />}
+        {langkah === "konfirmasi" && a?.jamPulang && (
+          <section role="alertdialog" aria-labelledby="judul-pulang" className="glass-2 rounded-3xl p-4 text-center shadow-xl">
+            <h2 id="judul-pulang" className="text-base font-semibold text-fg">Belum jam pulang</h2>
+            <p className="mt-1 text-sm text-muted">
+              Jadwal pulang Anda jam <b className="text-fg">{a.jamPulang.replace(":", ".")}</b>. Yakin mau absen pulang sekarang?
+            </p>
+            <div className="mt-3 flex gap-2">
+              <button className="btn-ghost h-12 flex-1" onClick={() => setLangkah("diam")}>Batal</button>
+              <button className="btn-primary h-12 flex-1" onClick={bukaKamera}>Ya, pulang sekarang</button>
+            </div>
+          </section>
+        )}
+
+        {langkah === "kamera" && <KameraSelfie sebab={pesan?.teks} onFoto={lanjutkan} onBatal={() => setLangkah("diam")} />}
 
         {langkah === "qr" && (
           <PemindaiQr

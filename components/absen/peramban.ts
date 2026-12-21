@@ -105,6 +105,12 @@ export function bacaLokasi(): Promise<GeolocationPosition> {
   );
 }
 
+/** true bila `sekarang` masih sebelum jam pulang terjadwal "HH:MM". Tanpa jadwal → false. */
+export function pulangAwal(jamPulang: string | null | undefined, sekarang = new Date()): boolean {
+  const m = /^(\d{1,2}):(\d{2})/.exec(jamPulang ?? "");
+  return !!m && sekarang.getHours() * 60 + sekarang.getMinutes() < Number(m[1]) * 60 + Number(m[2]);
+}
+
 export const jamDari = (t: string) => new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
 
 /** Sama dengan teksJarak() di lib/services/absen-hp/aturan.ts. */

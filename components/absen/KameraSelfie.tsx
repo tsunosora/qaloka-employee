@@ -8,7 +8,7 @@ import { fotoDariVideo } from "@/components/absen/peramban";
  * (format HEIF, berkas rusak). Hasilnya selalu JPEG buatan peramban. Butuh izin kamera
  * (Permissions-Policy /absen sudah membukanya, lihat next.config.ts).
  */
-export function KameraSelfie({ onFoto, onBatal }: { onFoto: (foto: Blob) => void; onBatal: () => void }) {
+export function KameraSelfie({ sebab, onFoto, onBatal }: { sebab?: string; onFoto: (foto: Blob) => void; onBatal: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [siap, setSiap] = useState(false);
   const [galat, setGalat] = useState("");
@@ -46,7 +46,9 @@ export function KameraSelfie({ onFoto, onBatal }: { onFoto: (foto: Blob) => void
 
   return (
     <section className="glass-2 rounded-3xl p-4 text-center shadow-xl">
-      <div className="mb-2 text-sm font-semibold text-fg">Ambil foto wajah langsung di sini</div>
+      <div className="text-base font-semibold text-fg">Tekan tombol “Ambil foto” di bawah</div>
+      <p className="mb-2 mt-1 text-xs text-subtle">Foto dari kamera HP tidak bisa dipakai, jadi pakai kamera di halaman ini.</p>
+      {galat && sebab && <p className="mb-2 text-xs text-muted">{sebab}</p>}
       {galat && <p className="mb-2 text-sm text-danger">{galat}</p>}
       <video
         ref={video}
