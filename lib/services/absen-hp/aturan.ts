@@ -225,7 +225,7 @@ export function bolehDiputus(status: string, attendanceId: number | null): { ok:
  */
 export function barisLogTolak(a: {
   employeeId: number; kode: string; jarakM?: number | null; akurasiM?: number; lokasi?: string | null;
-  fotoBita?: number | null; fotoTipe?: string | null; nowMs?: number;
+  fotoBita?: number | null; fotoTipe?: string | null; fotoAwal?: Uint8Array; nowMs?: number;
 }): string {
   const bagian = [`[absen-hp] TOLAK karyawan=${a.employeeId}`, `kode=${a.kode}`];
   if (a.lokasi) bagian.push(`lokasi="${a.lokasi.replace(/"/g, "'")}"`);
@@ -233,6 +233,8 @@ export function barisLogTolak(a: {
   if (Number.isFinite(a.akurasiM ?? NaN)) bagian.push(`akurasi=${Math.round(a.akurasiM as number)}m`);
   if (a.fotoBita != null) bagian.push(`foto=${a.fotoBita}B`);
   if (a.fotoTipe) bagian.push(`tipe=${a.fotoTipe}`);
+  // 12 bita pertama = tanda format berkas (bukan isi gambar) — tanpa ini "bukan gambar" tak bisa ditelusuri.
+  if (a.fotoAwal) bagian.push(`awal=${Array.from(a.fotoAwal.slice(0, 12), (x) => x.toString(16).padStart(2, "0")).join("")}`);
   bagian.push(new Date(a.nowMs ?? Date.now()).toISOString());
   return bagian.join(" ");
 }

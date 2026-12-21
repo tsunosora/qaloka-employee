@@ -54,7 +54,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
   };
 
   const fotoMasuk = form.get("foto");
-  const tolak = (kode: string, x: { jarakM?: number | null; lokasi?: string | null } = {}) =>
+  const tolak = (kode: string, x: { jarakM?: number | null; lokasi?: string | null; fotoAwal?: Uint8Array } = {}) =>
     console.warn(barisLogTolak({
       employeeId: employee.id, kode, akurasiM, ...x,
       fotoBita: fotoMasuk instanceof File ? fotoMasuk.size : null,
@@ -95,10 +95,11 @@ export const POST = route<Ctx>(async (req, ctx) => {
   }
 
   let fotoPath: string;
+  const bita = new Uint8Array(await foto.arrayBuffer());
   try {
-    fotoPath = await simpanFoto(new Uint8Array(await foto.arrayBuffer()));
+    fotoPath = await simpanFoto(bita);
   } catch {
-    tolak("bukan_gambar");
+    tolak("bukan_gambar", { fotoAwal: bita });
     return json({ ok: false, kode: "bukan_gambar", alasan: "Berkas foto tidak dikenali. Ambil ulang fotonya." }, { status: 422 });
   }
   const ip = kontakDari(req.headers).ip;

@@ -9,6 +9,7 @@ import { IconAlert, IconCheck, IconClock } from "@/components/ui/icons";
 import type { PortalState } from "@/components/portal/types";
 import { bacaLokasi, idPerangkat, jamDari, kecilkan, pesanDari, pesanFotoGagal, teksJarak } from "@/components/absen/peramban";
 import { RekapTim } from "@/components/absen/RekapTim";
+import { KameraSelfie } from "@/components/absen/KameraSelfie";
 
 type Absen = {
   aktif: boolean;
@@ -36,7 +37,7 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
   const { token } = use(params);
   const [keadaan, setKeadaan] = useState<Keadaan | null>(null);
   const [tidakSah, setTidakSah] = useState(false);
-  const [langkah, setLangkah] = useState<"diam" | "lokasi" | "foto" | "kirim" | "qr" | "luar">("diam");
+  const [langkah, setLangkah] = useState<"diam" | "lokasi" | "foto" | "kamera" | "kirim" | "qr" | "luar">("diam");
   const [alasan, setAlasan] = useState("");
   const [pesan, setPesan] = useState<{ ok: boolean; teks: string } | null>(null);
   // Layar "Absen tim" untuk PIC lapangan = rekap harian tim (components/absen/RekapTim.tsx).
@@ -74,9 +75,15 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
     try {
       foto = await kecilkan(f);
     } catch (err) {
-      setLangkah("diam");
+      // Berkas dari aplikasi kamera HP tidak bisa dipakai → ambil langsung di halaman ini.
+      setLangkah("kamera");
       return setPesan({ ok: false, teks: pesanFotoGagal(err, f) });
     }
+    await lanjutkan(foto);
+  }
+
+  async function lanjutkan(foto: Blob) {
+    setPesan(null);
     setLangkah("lokasi");
     try {
       tertunda.current = { foto, pos: await bacaLokasi() };
@@ -241,6 +248,8 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
         </section>
 
         {layarTim && a?.tim && <RekapTim token={token} onTutup={() => setLayarTim(false)} />}
+
+        {langkah === "kamera" && <KameraSelfie onFoto={lanjutkan} onBatal={() => setLangkah("diam")} />}
 
         {langkah === "qr" && (
           <PemindaiQr

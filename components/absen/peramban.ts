@@ -20,8 +20,6 @@ export function idPerangkat(): string {
   }
 }
 
-/** Jenis foto yang diterima server apa adanya (lib/services/absen-hp/aturan.ts → jenisGambar). */
-const TIPE_ASLI_SAH = ["image/jpeg", "image/png", "image/webp"];
 /** Sama dengan FOTO_MAKS_BITA di server. */
 const MAKS_BITA = 6 * 1024 * 1024;
 
@@ -37,13 +35,30 @@ function keKanvas(sumber: CanvasImageSource, lebar: number, tinggi: number): Pro
 }
 
 /**
+ * Apa ISI berkasnya, dilihat dari bita awal — `File.type` cuma tebakan dari nama berkas, jadi HEIF
+ * bernama .jpg mengaku "image/jpeg". "sah" = tanda tangan yang sama dengan jenisGambar() di server.
+ */
+async function isiBerkas(berkas: File): Promise<"sah" | "heic" | "lain"> {
+  let b: Uint8Array;
+  try {
+    b = new Uint8Array(await berkas.slice(0, 12).arrayBuffer());
+  } catch {
+    return "lain"; // berkasnya sendiri tidak bisa dibaca
+  }
+  const teks = String.fromCharCode(...b);
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "sah";
+  if (teks.startsWith("\x89PNG") || (teks.startsWith("RIFF") && teks.slice(8, 12) === "WEBP")) return "sah";
+  return /^ftyp(hei|hev|mif1|msf1)/.test(teks.slice(4, 12)) ? "heic" : "lain";
+}
+
+/**
  * Foto dikecilkan di HP (sisi terpanjang 1280 px, JPEG) supaya cepat terkirim di sinyal lemah.
  * Tiga jalan, berurutan — 9 Nov 2026 seorang peserta magang tidak bisa absen ("foto tidak diterima")
  * sementara temannya di tempat yang sama berhasil; dulu cuma ada jalan (1), gagal = buntu:
  *  1. createImageBitmap (cepat; tidak ada / gagal di sebagian peramban & foto kamera besar),
  *  2. <img> + decode() dari object URL,
- *  3. kirim berkas ASLI bila jenisnya diterima server (JPEG/PNG/WebP) dan ≤ 6 MB.
- * Selain itu (mis. HEIC dari galeri iPhone) → galat dengan `kode` supaya pesannya tepat.
+ *  3. kirim berkas ASLI bila ISINYA diterima server (JPEG/PNG/WebP) dan ≤ 6 MB.
+ * Selain itu (mis. HEIF dari kamera Samsung/iPhone) → galat dengan `kode` supaya pesannya tepat.
  */
 export async function kecilkan(berkas: File): Promise<Blob> {
   try {
@@ -63,15 +78,24 @@ export async function kecilkan(berkas: File): Promise<Blob> {
   } finally {
     URL.revokeObjectURL(url);
   }
-  if (TIPE_ASLI_SAH.includes(berkas.type) && berkas.size > 0 && berkas.size <= MAKS_BITA) return berkas;
-  throw Object.assign(new Error("foto"), { kode: berkas.size > MAKS_BITA ? "foto_besar" : "foto_jenis" });
+  const isi = await isiBerkas(berkas);
+  if (isi === "sah" && berkas.size <= MAKS_BITA) return berkas;
+  const kode = isi === "heic" ? "foto_heic" : berkas.size > MAKS_BITA ? "foto_besar" : "foto_jenis";
+  throw Object.assign(new Error("foto"), { kode });
+}
+
+/** Foto dari kamera di dalam halaman — tidak lewat berkas buatan aplikasi kamera HP sama sekali. */
+export function fotoDariVideo(v: HTMLVideoElement): Promise<Blob> {
+  return keKanvas(v, v.videoWidth, v.videoHeight);
 }
 
 /** Pesan untuk anak bila foto tidak bisa disiapkan di HP. */
 export function pesanFotoGagal(e: unknown, berkas: { type: string }): string {
   const kode = (e as { kode?: string } | null)?.kode;
   if (kode === "foto_besar") return "Foto terlalu besar dan tidak bisa diperkecil di HP ini. Ambil ulang dengan kamera (bukan dari galeri).";
-  if (/heic|heif/i.test(berkas.type)) return "Format foto HEIC tidak bisa dipakai. Ambil foto langsung dengan kamera, bukan dari galeri.";
+  if (kode === "foto_heic" || /heic|heif/i.test(berkas.type)) {
+    return "Format foto HEIC/HEIF tidak bisa dipakai. Matikan \"Gambar efisiensi tinggi\" di pengaturan Kamera, lalu ambil ulang.";
+  }
   return "Foto tidak terbaca di HP ini. Ambil ulang dengan kamera; kalau tetap gagal, coba buka tautan ini di Chrome.";
 }
 
