@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/fetcher";
 import { MachineEnrollmentsModal } from "@/components/settings/MachineEnrollmentsModal";
 import { MachineInfoModal } from "@/components/settings/MachineInfoModal";
+import { MachineCard } from "@/components/settings/MachineCard";
 import { IconTrash } from "@/components/ui/icons";
 
 type Dept = { id: number; name: string; _count?: { employees: number } };
@@ -383,9 +384,9 @@ export default function SettingsPage() {
           {machines.length === 0 ? (
             <p className="text-sm text-subtle">Belum ada mesin. Tambahkan atau tunggu mesin push otomatis.</p>
           ) : (
-            <ul className="divide-y divide-border text-sm">
+            <ul className="grid gap-3 text-sm sm:grid-cols-2">
               {machines.map((m) => (
-                <MachineRow key={m.id} machine={m} onRename={renameMachine} onDelete={deleteMachine} onPull={pullMachine} onTest={testMachine} onPatch={patchMachine} onEnroll={setEnrollMachine} onInfo={setInfoMachine} />
+                <MachineCard key={m.id} machine={m} onRename={renameMachine} onDelete={deleteMachine} onPull={pullMachine} onTest={testMachine} onPatch={patchMachine} onEnroll={setEnrollMachine} onInfo={setInfoMachine} />
               ))}
             </ul>
           )}
@@ -718,75 +719,6 @@ function DeleteLink({ onClick }: { onClick: () => void }) {
     >
       <IconTrash className="text-[13px]" /> Hapus
     </button>
-  );
-}
-
-function MachineRow({
-  machine, onRename, onDelete, onPull, onTest, onPatch, onEnroll, onInfo,
-}: {
-  machine: Machine;
-  onRename: (id: number, name: string) => void;
-  onDelete: (id: number) => void;
-  onPull: (id: number, users: boolean) => void;
-  onTest: (id: number) => void;
-  onPatch: (id: number, data: Record<string, unknown>) => void;
-  onEnroll: (id: number) => void;
-  onInfo: (id: number) => void;
-}) {
-  const [name, setName] = useState(machine.name);
-  const [interval, setIntervalMin] = useState(String(machine.pullIntervalMinutes));
-  const dirty = name.trim() !== machine.name && name.trim() !== "";
-  const lastSeen = machine.lastSeenAt ? new Date(machine.lastSeenAt).toLocaleString("id-ID") : "belum pernah";
-  const modeBadge = machine.mode === "lan"
-    ? { label: `LAN ${machine.ip ?? ""}:${machine.port ?? 5005}`, c: "var(--warning)" }
-    : { label: "Cloud", c: "var(--primary)" };
-  const status = machine.online
-    ? { label: "● Terhubung", c: "var(--success)" }
-    : { label: "● Tidak terhubung", c: "var(--danger)" };
-  return (
-    <li className="space-y-1.5 py-2.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <input className="input h-9 w-40" value={name} onChange={(e) => setName(e.target.value)} />
-        <button onClick={() => onRename(machine.id, name.trim())} disabled={!dirty} className="btn-ghost h-9 px-3 text-xs disabled:opacity-40">Simpan</button>
-        <span className="rounded-md px-2 py-0.5 text-[11px] font-medium" style={softChip(status.c)}>{status.label}</span>
-        <span className="rounded-md px-2 py-0.5 text-[11px]" style={softChip(modeBadge.c)}>{modeBadge.label}</span>
-        <button onClick={() => onInfo(machine.id)} className="btn-ghost h-9 px-2.5 text-xs">Info Mesin</button>
-        <button onClick={() => onEnroll(machine.id)} className="btn-ghost h-9 px-2.5 text-xs">Kelola PIN</button>
-        <button onClick={() => onDelete(machine.id)} className="btn-ghost h-9 px-2.5 text-xs text-danger">Hapus</button>
-      </div>
-      {machine.mode === "lan" && (
-        <div className="flex flex-wrap items-center gap-2">
-          <button onClick={() => onTest(machine.id)} className="btn-ghost h-8 px-2.5 text-xs">Test Koneksi</button>
-          <button onClick={() => onPull(machine.id, false)} className="btn-ghost h-8 px-2.5 text-xs">Tarik Absensi</button>
-          <button onClick={() => onPull(machine.id, true)} className="btn-ghost h-8 px-2.5 text-xs">Sinkron Karyawan</button>
-          <label className="flex items-center gap-1.5 text-xs text-muted">
-            <input
-              type="checkbox"
-              className="accent-[color:var(--primary)]"
-              checked={machine.autoPull}
-              onChange={(e) => onPatch(machine.id, { autoPull: e.target.checked })}
-            />
-            Tarik otomatis tiap
-          </label>
-          <input
-            className="input h-8 w-16 text-xs"
-            value={interval}
-            onChange={(e) => setIntervalMin(e.target.value.replace(/\D/g, ""))}
-            onBlur={() => { const n = Number(interval) || 15; if (n !== machine.pullIntervalMinutes) onPatch(machine.id, { pullIntervalMinutes: n }); }}
-          />
-          <span className="text-xs text-muted">menit</span>
-        </div>
-      )}
-      {machine.mode !== "lan" && (
-        <span className="block text-xs text-subtle">
-          Mesin mode cloud mendorong sendiri datanya ke server — tak perlu &quot;tarik&quot;. Yang perlu
-          diatur hanyalah pemetaan PIN → karyawan lewat <b className="text-muted">Kelola PIN</b>.
-        </span>
-      )}
-      <span className="block text-xs text-subtle">
-        SN {machine.sn} · {machine.employees} karyawan · {machine.attendances} absensi · terakhir aktif: {lastSeen}
-      </span>
-    </li>
   );
 }
 

@@ -1,6 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { TabMesin, KUNCI_SEMUA } from "@/components/mesin/TabMesin";
+import { KartuMesin } from "@/components/mesin/KartuMesin";
+import { LabelMesin } from "@/components/mesin/LabelMesin";
+import { PencarianMesin } from "@/components/mesin/PencarianMesin";
+import { kelompokkanPerMesin, cocokCari, type MesinRingkas } from "@/lib/mesin-grup";
 import { Modal } from "@/components/ui/Modal";
 import { EmployeeLinksModal } from "@/components/employees/EmployeeLinksModal";
 import { StatusMesin } from "@/components/employees/StatusMesin";
@@ -8,12 +13,9 @@ import { useLisensi } from "@/components/lisensi/Lisensi";
 import { namaUnik, kunciNama } from "@/lib/services/upah-tarif/aturan";
 import {
   IconPlus,
-  IconSearch,
   IconPencil,
   IconTrash,
   IconQr,
-  IconChevronLeft,
-  IconChevronRight,
   IconCheck,
 } from "@/components/ui/icons";
 
@@ -126,9 +128,11 @@ function softChip(color: string): React.CSSProperties {
 }
 
 export default function EmployeesPage() {
-  const [rows, setRows] = useState<Employee[]>([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
+  const [semua, setSemua] = useState<Employee[]>([]);
+  const [mesin, setMesin] = useState<MesinRingkas[]>([]);
+  const [pendaftaran, setPendaftaran] = useState<Record<number, number[]>>({});
+  const [mesinGagal, setMesinGagal] = useState<Set<number>>(new Set());
+  const [tab, setTab] = useState(KUNCI_SEMUA);
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -153,22 +157,60 @@ export default function EmployeesPage() {
   const [timPilihan, setTimPilihan] = useState<TimPilihan[]>([]);
   const [tarif, setTarif] = useState<TarifRingkas[]>([]);
 
+  // Pengelompokan per mesin butuh SEMUA karyawan (API membatasi 20 per halaman), jadi halaman 1
+  // dimuat bersama daftar mesin, lalu halaman sisanya paralel. Pencarian cepat disaring di klien.
   const load = useCallback(async () => {
     setLoading(true);
-    const q = new URLSearchParams({ page: String(page) });
-    if (search) q.set("search", search);
-    if (deptFilter) q.set("department_id", deptFilter);
-    if (statusFilter) q.set("is_active", statusFilter);
+    const q = (p: number) => {
+      const s = new URLSearchParams({ page: String(p) });
+      if (deptFilter) s.set("department_id", deptFilter);
+      if (statusFilter) s.set("is_active", statusFilter);
+      return `/api/employees?${s.toString()}`;
+    };
     try {
-      const res = await api<{ data: Employee[]; total: number }>(
-        `/api/employees?${q.toString()}`
+      const [hal1, daftarMesin] = await Promise.all([
+        api<{ data: Employee[]; total: number; perPage?: number }>(q(1)),
+        api<(MesinRingkas & { id: number })[]>("/api/machines").catch(() => [] as MesinRingkas[]),
+      ]);
+      const jumlahHal = Math.max(1, Math.ceil(hal1.total / (hal1.perPage ?? 20)));
+      const sisa = await Promise.all(
+        Array.from({ length: jumlahHal - 1 }, (_, i) => api<{ data: Employee[] }>(q(i + 2)))
       );
-      setRows(res.data);
-      setTotal(res.total);
+      setSemua([...hal1.data, ...sisa.flatMap((r) => r.data)]);
+
+      const ringkas = daftarMesin.map((m) => ({ id: m.id, name: m.name, online: m.online }));
+      setMesin(ringkas);
+      const hasil = await Promise.all(
+        ringkas.map((m) =>
+          api<{ enrollments: { employeeId: number }[] }>(`/api/machines/${m.id}/enrollments`)
+            .then((r) => ({ id: m.id, ids: [...new Set(r.enrollments.map((e) => e.employeeId))], ok: true }))
+            .catch(() => ({ id: m.id, ids: [] as number[], ok: false }))
+        )
+      );
+      setPendaftaran(Object.fromEntries(hasil.map((h) => [h.id, h.ids])));
+      setMesinGagal(new Set(hasil.filter((h) => !h.ok).map((h) => h.id)));
     } finally {
       setLoading(false);
     }
-  }, [page, search, deptFilter, statusFilter]);
+  }, [deptFilter, statusFilter]);
+
+  const kelompok = useMemo(
+    () => kelompokkanPerMesin(semua, mesin, pendaftaran, mesinGagal),
+    [semua, mesin, pendaftaran, mesinGagal]
+  );
+  const labelPerKaryawan = useMemo(() => {
+    const peta = new Map<number, MesinRingkas[]>();
+    for (const g of kelompok) {
+      if (!g.mesin) continue;
+      for (const k of g.karyawan) peta.set(k.id, [...(peta.get(k.id) ?? []), g.mesin]);
+    }
+    return peta;
+  }, [kelompok]);
+  const kelompokAktif = kelompok.find((g) => g.kunci === tab);
+  const rows = useMemo(
+    () => (kelompokAktif ? kelompokAktif.karyawan : semua).filter((e) => cocokCari(e, search)),
+    [kelompokAktif, semua, search]
+  );
 
   useEffect(() => {
     load();
@@ -268,7 +310,6 @@ export default function EmployeesPage() {
     try {
       await api("/api/employees", { method: "POST", body: JSON.stringify(payloadFromForm()) });
       setModal(null);
-      setPage(1);
       load();
     } catch (e) {
       setError((e as Error).message);
@@ -297,8 +338,6 @@ export default function EmployeesPage() {
     load();
   }
 
-  const totalPages = Math.max(1, Math.ceil(total / 20));
-
   return (
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex items-center justify-between gap-3">
@@ -316,21 +355,21 @@ export default function EmployeesPage() {
       {/* Pendaftaran dari mesin: tombol tarik cuma untuk mesin LAN; mesin cloud mengirim sendiri. */}
       <StatusMesin onBerubah={load} />
 
+      <TabMesin
+        kelompok={kelompok}
+        totalSemua={semua.length}
+        aktif={kelompokAktif ? tab : KUNCI_SEMUA}
+        onPilih={setTab}
+      />
+      {kelompokAktif && <KartuMesin kelompok={kelompokAktif} />}
+
       <div className="glass flex flex-wrap gap-3 rounded-2xl p-3">
-        <label className="relative flex min-w-56 flex-1 items-center">
-          <IconSearch className="pointer-events-none absolute left-3 text-[16px] text-subtle" />
-          <input
-            value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Cari nama / kode…"
-            className="input h-10 pl-9"
-          />
-        </label>
-        <select value={deptFilter} onChange={(e) => { setPage(1); setDeptFilter(e.target.value); }} className="input h-10 w-auto">
+        <PencarianMesin nilai={search} onUbah={setSearch} />
+        <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="input h-10 w-auto min-w-0 max-w-full">
           <option value="">Semua departemen</option>
           {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
-        <select value={statusFilter} onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }} className="input h-10 w-auto">
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="input h-10 w-auto min-w-0 max-w-full">
           <option value="">Semua status</option>
           <option value="true">Aktif</option>
           <option value="false">Nonaktif</option>
@@ -345,6 +384,7 @@ export default function EmployeesPage() {
                 <th className="px-4 py-3 font-medium">Kode</th>
                 <th className="px-4 py-3 font-medium">PIN</th>
                 <th className="px-4 py-3 font-medium">Nama</th>
+                <th className="px-4 py-3 font-medium">Mesin</th>
                 <th className="px-4 py-3 font-medium">Departemen</th>
                 <th className="px-4 py-3 font-medium">Posisi</th>
                 <th className="px-4 py-3 font-medium">Status</th>
@@ -353,9 +393,9 @@ export default function EmployeesPage() {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={7} className="px-4 py-12 text-center text-subtle">Memuat…</td></tr>
+                <tr><td colSpan={8} className="px-4 py-12 text-center text-subtle">Memuat…</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-12 text-center text-subtle">Belum ada karyawan.</td></tr>
+                <tr><td colSpan={8} className="px-4 py-12 text-center text-subtle">{search.trim() ? "Tidak ada yang cocok." : "Belum ada karyawan."}</td></tr>
               ) : (
                 rows.map((e) => (
                   <tr key={e.id} className="border-t border-border transition hover:bg-surface">
@@ -384,6 +424,7 @@ export default function EmployeesPage() {
                         </div>
                       </div>
                     </td>
+                    <td className="px-4 py-3"><LabelMesin mesin={labelPerKaryawan.get(e.id) ?? []} /></td>
                     <td className="px-4 py-3 text-muted">{e.department?.name ?? "—"}</td>
                     <td className="px-4 py-3 text-muted">{e.position?.name ?? "—"}</td>
                     <td className="px-4 py-3">
@@ -411,17 +452,8 @@ export default function EmployeesPage() {
           </table>
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-3 text-sm text-muted">
-          <span className="tabular">{total} karyawan</span>
-          <div className="flex items-center gap-2">
-            <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="grid h-8 w-8 place-items-center rounded-lg border border-border-strong transition hover:bg-surface-2 disabled:opacity-40">
-              <IconChevronLeft className="text-[16px]" />
-            </button>
-            <span className="tabular px-1">{page} / {totalPages}</span>
-            <button disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} className="grid h-8 w-8 place-items-center rounded-lg border border-border-strong transition hover:bg-surface-2 disabled:opacity-40">
-              <IconChevronRight className="text-[16px]" />
-            </button>
-          </div>
+        <div className="border-t border-border px-4 py-3 text-sm text-muted">
+          <span className="tabular">{rows.length} karyawan</span>
         </div>
       </div>
 

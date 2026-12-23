@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/fetcher";
 import { Modal } from "@/components/ui/Modal";
 import { IconDownload, IconPencil, IconCheck } from "@/components/ui/icons";
+import { TANPA_MESIN, susunTab, cocokCari } from "./mesin-filter";
 
 type Row = {
   /** Anak magang berjam khusus (lib/services/attendance/jam-magang.ts). */
@@ -18,6 +19,8 @@ type Row = {
   status: string;
   fullName: string;
   department: string | null;
+  /** Label mesin tempat scan hari itu (null = tanpa mesin). */
+  machineLabel?: string | null;
 };
 type Summary = {
   totalRows: number;
@@ -74,6 +77,8 @@ export default function AttendanceReportPage() {
   const [employees, setEmployees] = useState<Ref[]>([]);
   const [machines, setMachines] = useState<Ref[]>([]);
   const [machineId, setMachineId] = useState("");
+  const [machineCounts, setMachineCounts] = useState<Record<string, number>>({});
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [editRow, setEditRow] = useState<Row | null>(null);
   const [editForm, setEditForm] = useState({ clockIn: "", clockOut: "" });
@@ -89,10 +94,11 @@ export default function AttendanceReportPage() {
     if (employeeId) q.set("employee_id", employeeId);
     if (machineId) q.set("machine_id", machineId);
     try {
-      const res = await api<{ rows: Row[]; summary: Summary }>(`/api/attendance/report?${q}`);
+      const res = await api<{ rows: Row[]; summary: Summary; machineCounts?: Record<string, number> }>(`/api/attendance/report?${q}`);
       if (id !== reqId.current) return; // respons usang — abaikan
       setRows(filterByStatus(res.rows, statusFilter));
       setSummary(res.summary);
+      setMachineCounts(res.machineCounts ?? {});
     } finally {
       if (id === reqId.current) setLoading(false);
     }
@@ -118,11 +124,18 @@ export default function AttendanceReportPage() {
     if (ed) setEndDate(ed);
   }, []);
 
+  const tabs = susunTab(
+    machines.map((m) => ({ id: m.id, name: m.name ?? "" })),
+    new Map(Object.entries(machineCounts)),
+  );
+  const shownRows = search ? rows.filter((r) => cocokCari(search, r.fullName, r.department)) : rows;
+
   const exportUrl = (() => {
     const q = new URLSearchParams({ start_date: startDate, end_date: endDate });
     if (departmentId) q.set("department_id", departmentId);
     if (employeeId) q.set("employee_id", employeeId);
-    if (machineId) q.set("machine_id", machineId);
+    // Ekspor belum mengenal "Tanpa mesin" — jangan kirim nilai yang tak dipahami.
+    if (machineId && machineId !== TANPA_MESIN) q.set("machine_id", machineId);
     return `/api/attendance/report/export-excel?${q}`;
   })();
 
@@ -218,15 +231,6 @@ export default function AttendanceReportPage() {
             {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </label>
-        {machines.length > 1 && (
-          <label className="space-y-1.5">
-            <span className="block font-medium text-muted">Mesin / Cabang</span>
-            <select className="input h-10 w-auto" value={machineId} onChange={(e) => setMachineId(e.target.value)}>
-              <option value="">Semua mesin</option>
-              {machines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-          </label>
-        )}
         <label className="space-y-1.5">
           <span className="block font-medium text-muted">Karyawan</span>
           <select className="input h-10 w-auto" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
@@ -246,6 +250,26 @@ export default function AttendanceReportPage() {
         </label>
       </div>
 
+      {tabs.length > 1 && (
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Filter mesin">
+          {tabs.map((t) => (
+            <button
+              key={t.value || "all"}
+              role="tab"
+              aria-selected={machineId === t.value}
+              onClick={() => setMachineId(t.value)}
+              className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm transition ${
+                machineId === t.value ? "border-primary text-primary" : "border-border-strong text-muted hover:text-fg"
+              }`}
+              style={machineId === t.value ? softChip("var(--primary)") : undefined}
+            >
+              {t.label}
+              <span className="tabular text-xs opacity-70">{t.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {summary && (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           <Stat label="Tepat waktu" value={summary.onTime} tone="var(--success)" />
@@ -256,37 +280,49 @@ export default function AttendanceReportPage() {
       )}
 
       <div className="glass overflow-hidden rounded-2xl">
+        <div className="border-b border-border px-4 py-3">
+          <input
+            type="search"
+            className="input h-10 w-full sm:max-w-xs"
+            placeholder="Cari nama / departemen…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Cari karyawan"
+          />
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wide text-subtle">
                 <th className="px-4 py-3 font-medium">Tanggal</th>
                 <th className="px-4 py-3 font-medium">Karyawan</th>
-                <th className="px-4 py-3 font-medium">Masuk</th>
-                <th className="px-4 py-3 font-medium">Pulang</th>
+                <th className="px-4 py-3 font-medium">Mesin</th>
+                <th className="hidden px-4 py-3 font-medium sm:table-cell">Masuk</th>
+                <th className="hidden px-4 py-3 font-medium sm:table-cell">Pulang</th>
                 <th className="px-4 py-3 font-medium">Telat</th>
-                <th className="px-4 py-3 font-medium">Lembur</th>
+                <th className="hidden px-4 py-3 font-medium md:table-cell">Lembur</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 text-right font-medium">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={8} className="px-4 py-12 text-center text-subtle">Memuat…</td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={8} className="px-4 py-12 text-center text-subtle">Tidak ada data.</td></tr>
+                <tr><td colSpan={9} className="px-4 py-12 text-center text-subtle">Memuat…</td></tr>
+              ) : shownRows.length === 0 ? (
+                <tr><td colSpan={9} className="px-4 py-12 text-center text-subtle">Tidak ada data.</td></tr>
               ) : (
-                rows.map((r, i) => (
+                shownRows.map((r, i) => (
                   <tr key={`${r.employeeId}-${r.date}-${i}`} className="border-t border-border transition hover:bg-surface">
                     <td className="px-4 py-3 tabular text-muted">{r.date}</td>
                     <td className="px-4 py-3">
                       <div className="font-medium text-fg">{r.fullName}</div>
                       <div className="text-xs text-subtle">{r.department ?? "—"}</div>
                     </td>
-                    <td className="px-4 py-3 tabular text-muted">{r.clockIn ?? "—"}</td>
-                    <td className="px-4 py-3 tabular text-muted">{r.clockOut ?? "—"}</td>
+                    <td className="px-4 py-3 text-muted">{r.machineLabel ?? <span className="text-subtle">Tanpa mesin</span>}</td>
+                    <td className="hidden px-4 py-3 tabular text-muted sm:table-cell">{r.clockIn ?? "—"}</td>
+                    <td className="hidden px-4 py-3 tabular text-muted sm:table-cell">{r.clockOut ?? "—"}</td>
                     <td className="px-4 py-3 tabular text-muted">{r.lateMinutes ? `${r.lateMinutes}m` : "—"}</td>
-                    <td className="px-4 py-3 tabular text-muted">{r.overtimeMinutes ? `${r.overtimeMinutes}m` : "—"}</td>
+                    <td className="hidden px-4 py-3 tabular text-muted md:table-cell">{r.overtimeMinutes ? `${r.overtimeMinutes}m` : "—"}</td>
                     <td className="px-4 py-3">
                       <StatusBadge status={r.status} />
                       {r.jamKerja && (

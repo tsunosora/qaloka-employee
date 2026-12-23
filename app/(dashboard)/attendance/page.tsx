@@ -5,6 +5,7 @@ import { api } from "@/lib/fetcher";
 import { Modal } from "@/components/ui/Modal";
 import { AttendanceDonut } from "@/components/attendance/AttendanceDonut";
 import { keyIncompleteRows, type KeyedIncompleteRow } from "@/lib/services/attendance/incomplete-rows";
+import { hitungPerMesin, saringMesin, susunTab, cocokCari, type MesinRef } from "./report/mesin-filter";
 import {
   IconPlus,
   IconUpload,
@@ -26,6 +27,7 @@ type Scan = {
   scanType: string | null;
   status: string;
   machineName: string | null;
+  machineId: number | null;
   employee: { fullName: string; employeeCode: string };
 };
 type Metrics = { present: number; late: number; absent: number; recentLates: { name: string; minutes: number }[] };
@@ -55,7 +57,9 @@ export default function AttendancePage() {
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<Scan[]>([]);
-  const [total, setTotal] = useState(0);
+  const [machines, setMachines] = useState<MesinRef[]>([]);
+  const [machineFilter, setMachineFilter] = useState("");
+  const [search, setSearch] = useState("");
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [employees, setEmployees] = useState<Emp[]>([]);
   const [modal, setModal] = useState(false);
@@ -82,23 +86,35 @@ export default function AttendancePage() {
   }
 
   const load = useCallback(async () => {
-    const q = new URLSearchParams({ date, page: String(page) });
-    if (status !== "all") q.set("status", status);
+    const pageQ = (p: number) => {
+      const q = new URLSearchParams({ date, page: String(p) });
+      if (status !== "all") q.set("status", status);
+      return `/api/attendance?${q}`;
+    };
     const [list, m, inc] = await Promise.all([
-      api<{ data: Scan[]; total: number }>(`/api/attendance?${q}`),
+      api<{ data: Scan[]; total: number; perPage?: number }>(pageQ(1)),
       api<Metrics>(`/api/attendance/metrics?date=${date}`),
       api<IncompleteRow[]>(`/api/attendance/incomplete?date=${date}`),
     ]);
-    setRows(list.data);
-    setTotal(list.total);
+    // Filter mesin & pencarian dikerjakan di klien → ambil seluruh scan hari itu (per halaman API).
+    let all = list.data;
+    const pages = Math.ceil(list.total / (list.perPage ?? 20));
+    if (pages > 1) {
+      const rest = await Promise.all(
+        Array.from({ length: pages - 1 }, (_, i) => api<{ data: Scan[] }>(pageQ(i + 2))),
+      );
+      all = all.concat(...rest.map((r) => r.data));
+    }
+    setRows(all);
     setMetrics(m);
     setIncomplete(inc);
-  }, [date, status, page]);
+  }, [date, status]);
   useEffect(() => {
     load();
   }, [load]);
   useEffect(() => {
     api<Emp[]>("/api/assessments/employees").then(setEmployees);
+    api<MesinRef[]>("/api/machines").then(setMachines).catch(() => {});
   }, []);
 
   async function saveManual() {
@@ -259,7 +275,13 @@ export default function AttendancePage() {
     setOverwriteConflicts(false);
   }
 
+  const tabs = susunTab(machines, hitungPerMesin(rows));
+  const filtered = saringMesin(rows, machineFilter).filter((r) =>
+    cocokCari(search, r.employee.fullName, r.employee.employeeCode),
+  );
+  const total = filtered.length;
   const totalPages = Math.max(1, Math.ceil(total / 20));
+  const pageRows = filtered.slice((page - 1) * 20, page * 20);
   const prettyDate = formatLongDate(date);
 
   return (
@@ -370,27 +392,57 @@ export default function AttendancePage() {
           />
         </div>
 
+        <div className="space-y-3 border-b border-border px-5 py-3">
+          {tabs.length > 1 && (
+            <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Filter mesin">
+              {tabs.map((t) => (
+                <button
+                  key={t.value || "all"}
+                  role="tab"
+                  aria-selected={machineFilter === t.value}
+                  onClick={() => { setPage(1); setMachineFilter(t.value); }}
+                  className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm transition ${
+                    machineFilter === t.value ? "border-primary text-primary" : "border-border-strong text-muted hover:text-fg"
+                  }`}
+                  style={machineFilter === t.value ? softChip("var(--primary)") : undefined}
+                >
+                  {t.label}
+                  <span className="tabular text-xs opacity-70">{t.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <input
+            type="search"
+            className="input h-10 w-full sm:max-w-xs"
+            placeholder="Cari nama / kode karyawan…"
+            value={search}
+            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
+            aria-label="Cari karyawan"
+          />
+        </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wide text-subtle">
                 <th className="px-5 py-3 font-medium">Karyawan</th>
                 <th className="px-5 py-3 font-medium">Waktu</th>
-                <th className="px-5 py-3 font-medium">Tipe</th>
+                <th className="hidden px-5 py-3 font-medium sm:table-cell">Tipe</th>
                 <th className="px-5 py-3 font-medium">Status</th>
                 <th className="px-5 py-3 font-medium">Mesin</th>
                 <th className="px-5 py-3 text-right font-medium">Aksi</th>
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 ? (
+              {pageRows.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-5 py-12 text-center text-subtle">
                     Tidak ada data absensi untuk tanggal ini.
                   </td>
                 </tr>
               ) : (
-                rows.map((r) => (
+                pageRows.map((r) => (
                   <tr key={r.id} className="border-t border-border transition hover:bg-surface">
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-3">
@@ -406,11 +458,11 @@ export default function AttendancePage() {
                     <td className="px-5 py-3 tabular text-muted">
                       {new Date(r.scanDate).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
                     </td>
-                    <td className="px-5 py-3 text-muted">
+                    <td className="hidden px-5 py-3 text-muted sm:table-cell">
                       {r.scanType === "in" ? "Masuk" : r.scanType === "out" ? "Keluar" : r.scanType}
                     </td>
                     <td className="px-5 py-3"><StatusBadge status={r.status} /></td>
-                    <td className="px-5 py-3 text-muted">{r.machineName ?? "—"}</td>
+                    <td className="px-5 py-3 text-muted">{r.machineName ?? <span className="text-subtle">Tanpa mesin</span>}</td>
                     <td className="px-5 py-3 text-right">
                       <button
                         onClick={() => openEdit(r)}
