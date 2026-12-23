@@ -5,7 +5,7 @@ import type { ScriptableContext, TooltipOptions } from "chart.js";
  * Mid-tone ticks/grid stay legible on both dark and light themes.
  */
 
-export const TICK = "#94a3b8"; // slate-400
+export const TICK = "#8494ab"; // slate, sedikit lebih gelap agar terbaca di tema terang & gelap
 export const GRID = "rgba(148,163,184,0.10)";
 
 // Data palette (matches CSS tokens; chart.js needs literal colors)
@@ -40,7 +40,7 @@ export const cleanY = {
   grid: { color: GRID, drawTicks: false, lineWidth: 1 },
   ticks: {
     color: TICK,
-    font: { size: 10 },
+    font: { size: 12 },
     maxTicksLimit: 5,
     padding: 8,
   },
@@ -50,7 +50,7 @@ export const cleanY = {
 export const cleanX = {
   border: { display: false },
   grid: { display: false, drawTicks: false },
-  ticks: { color: TICK, font: { size: 10 }, padding: 4 },
+  ticks: { color: TICK, font: { size: 12 }, padding: 4 },
 };
 
 /** Dot-style legend, top-right, small & airy. */
@@ -61,10 +61,10 @@ export const dotLegend = {
     color: TICK,
     usePointStyle: true,
     pointStyle: "circle" as const,
-    boxWidth: 6,
-    boxHeight: 6,
+    boxWidth: 8,
+    boxHeight: 8,
     padding: 16,
-    font: { size: 11 },
+    font: { size: 13 },
   },
 };
 
@@ -87,6 +87,20 @@ function hexA(hex: string, alpha: number) {
   const g = (n >> 8) & 255;
   const b = n & 255;
   return `rgba(${r},${g},${b},${alpha})`;
+}
+
+/** Batang tegak lebih lebar & terbaca (dashboard utama): sudut membulat sedang, bukan "pil" tipis. */
+export const wideBars = {
+  borderRadius: 4,
+  borderSkipped: false as const,
+  maxBarThickness: 28,
+  categoryPercentage: 0.8,
+  barPercentage: 0.9,
+};
+
+/** Judul sumbu (mis. "Jumlah karyawan") agar arti sumbu jelas bagi pemilik non-teknis. */
+export function axisTitle(text: string) {
+  return { display: true, text, color: TICK, font: { size: 12, weight: 500 as const }, padding: 6 };
 }
 
 /** Fully-rounded slim "pill" bars (like the reference dashboards). */

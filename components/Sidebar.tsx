@@ -45,13 +45,13 @@ type NavGroup = {
 };
 
 const NAV: NavGroup[] = [
-  { label: "Dashboard", href: "/dashboard", icon: IconDashboard },
+  { label: "Ringkasan", href: "/dashboard", icon: IconDashboard },
   {
     label: "Absensi",
     icon: IconAttendance,
     require: "manager",
     children: [
-      { label: "Dashboard", href: "/attendance" },
+      { label: "Ringkasan Absensi", href: "/attendance" },
       { label: "Laporan Detail", href: "/attendance/report" },
       { label: "Struk", href: "/attendance/receipt" },
       { label: "Jadwal Shift", href: "/jadwal-shift" },
@@ -162,7 +162,7 @@ export function SidebarNav({ role }: { role?: string | null }) {
   const lisensi = useLisensi();
   const nav = navForRole(role, lisensi);
   // Yang menyala cuma tautan yang PALING cocok dengan alamatnya (per segmen). Dulu dicocokkan
-  // per awalan, jadi "Dashboard" Absensi (/attendance) ikut menyala di Laporan Detail, Struk,
+  // per awalan, jadi "Ringkasan Absensi" (/attendance) ikut menyala di Laporan Detail, Struk,
   // dan Absen di Luar Lokasi — dua menu aktif sekaligus.
   const semuaHref = nav.flatMap((g) => [g.href, ...(g.children ?? []).map((c) => c.href)]).filter(Boolean) as string[];
   const cocok = (href: string) => pathname === href || pathname.startsWith(href + "/");

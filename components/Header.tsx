@@ -3,7 +3,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { LiveClock } from "@/components/LiveClock";
 import { MobileSidebar } from "@/components/MobileSidebar";
-import { IconSearch, IconLogout } from "@/components/ui/icons";
+import { IconLogout } from "@/components/ui/icons";
 
 function initials(name?: string | null) {
   if (!name) return "?";
@@ -19,16 +19,6 @@ export function Header({ name, role }: { name?: string | null; role?: string | n
   return (
     <header className="glass sticky top-0 z-30 flex items-center gap-3 rounded-none border-x-0 border-t-0 px-4 py-3 sm:px-6">
       <MobileSidebar role={role} />
-
-      {/* Global search (scaffold for upcoming team/project search) */}
-      <label className="relative hidden max-w-sm flex-1 items-center md:flex">
-        <IconSearch className="pointer-events-none absolute left-3 text-[17px] text-subtle" />
-        <input
-          type="search"
-          placeholder="Cari orang, proyek, absensi…"
-          className="input h-10 pl-10"
-        />
-      </label>
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
         <LiveClock />
