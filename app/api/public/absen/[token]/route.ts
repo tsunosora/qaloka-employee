@@ -4,7 +4,7 @@ import { keadaanPortal } from "@/lib/services/portal/keadaan";
 import { getSetting } from "@/lib/settings";
 import { SETELAN_LUAR, luarDiizinkan } from "@/lib/services/absen-hp/aturan";
 import { jamPulangTerjadwal } from "@/lib/services/absen-hp/pulang";
-import { loadShiftConfig } from "@/lib/services/attendance/shift";
+import { jamJadwal, loadShiftConfig } from "@/lib/services/attendance/shift";
 import { jadwalEfektif } from "@/lib/services/jadwal-shift/efektif";
 import { toYmd } from "@/lib/services/leave/service";
 import { muatPetaJamMagang } from "@/lib/services/magang/jam-kerja-db";
@@ -61,6 +61,7 @@ export const GET = route<Ctx>(async (req, ctx) => {
       jamMagang: magang.get(employee.id, hari),
       jamBebas: jadwal.get(employee.id, hari).schedule?.flexibleHours ?? false,
       shiftConfig,
+      pulangJadwal: jamJadwal(jadwal.get(employee.id, hari).schedule)?.pulang,
     });
   }
 

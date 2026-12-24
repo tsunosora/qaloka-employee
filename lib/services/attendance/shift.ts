@@ -114,6 +114,50 @@ export function computeShift(
   return { shift, status, lateMinutes, overtimeMinutes };
 }
 
+export type JamJadwal = { masuk: string; pulang: string | null };
+
+/**
+ * Jam kerja dari jadwal yang di-assign (tetap/roster). Null = tanpa jadwal berjam (tanpa jadwal,
+ * jadwal libur, atau jam masuk bebas) → pemanggil memakai jam toko seperti biasa.
+ */
+export function jamJadwal(
+  s: { startTime: string | null; endTime: string | null; flexibleHours?: boolean } | null | undefined
+): JamJadwal | null {
+  if (!s || s.flexibleHours || hmToMin(s.startTime) === null) return null;
+  return { masuk: s.startTime as string, pulang: hmToMin(s.endTime) === null ? null : s.endTime };
+}
+
+/**
+ * computeShift untuk karyawan berjadwal: telat & lembur dari jam JADWAL (bukan jam toko).
+ * Label pagi/siang mengikuti jam mulai jadwal. Longshift tetap seperti aturan toko (pagi & pulang
+ * >= `longshiftMinOut`) dan lemburnya baru dihitung lewat tutup toko, agar tak dibayar dobel.
+ */
+export function computeScheduled(
+  clockInMin: number | null,
+  clockOutMin: number | null,
+  jadwal: JamJadwal,
+  toleranceMinutes: number,
+  cfg: ShiftConfig = DEFAULT_SHIFT_CONFIG
+): ShiftComputation {
+  const open = hmToMin(cfg.storeOpen) ?? 480;
+  const close = hmToMin(cfg.storeClose) ?? 1260;
+  const split = hmToMin(cfg.afternoonStart) ?? 780;
+  const longOut = hmToMin(cfg.longshiftMinOut) ?? 1200;
+  const start = hmToMin(jadwal.masuk) ?? open;
+  const end = hmToMin(jadwal.pulang);
+
+  let shift: ShiftKind = start < (open + split) / 2 ? "pagi" : "siang";
+  if (shift === "pagi" && clockOutMin != null && clockOutMin >= longOut) shift = "longshift";
+
+  const lateMinutes = clockInMin != null && clockInMin > start + toleranceMinutes ? clockInMin - start : 0;
+  const expectedEnd = end === null ? null : shift === "longshift" ? Math.max(end, close) : end;
+  const overtimeMinutes =
+    expectedEnd !== null && clockOutMin != null && clockOutMin > expectedEnd ? clockOutMin - expectedEnd : 0;
+
+  const status = shift === "longshift" ? "longshift" : lateMinutes > 0 ? "late" : "on_time";
+  return { shift, status, lateMinutes, overtimeMinutes };
+}
+
 /**
  * Saran jam yang hilang berdasarkan shift & sisi yang kosong:
  * - masuk hilang → jam mulai shift (pagi/longshift: buka 08:00; siang: 13:00).

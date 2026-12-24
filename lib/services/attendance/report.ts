@@ -1,4 +1,4 @@
-import { computeShift, type ShiftConfig, type ShiftKind } from "./shift";
+import { computeShift, computeScheduled, jamJadwal, type ShiftConfig, type ShiftKind } from "./shift";
 import { computeFlexible } from "./flexible";
 import { computeJamMagang, type JamMagangHari } from "./jam-magang";
 
@@ -24,7 +24,7 @@ export type DayInput = {
   schedule: ScheduleInfo | null;
   isHoliday: boolean;
   scans: ScanInput[];
-  /** Bila diisi, status/telat/lembur dihitung dari jam toko & shift (bukan jadwal per-karyawan). */
+  /** Bila diisi, status/telat/lembur dihitung dari jam toko & shift — kecuali karyawan punya jadwal berjam. */
   shiftConfig?: ShiftConfig | null;
   /**
    * Jam kerja khusus anak magang hari itu (peserta aktif dalam masanya; lib/services/magang/jam-kerja.ts).
@@ -189,11 +189,14 @@ export function computeAttendanceRow(input: DayInput): ReportRow {
     };
   }
 
-  // Mode shift otomatis: status/telat/lembur dari jam toko & shift (abaikan jadwal per-karyawan).
+  // Mode shift otomatis: jadwal berjam milik karyawan menang; tanpa jadwal → jam toko & shift.
   if (input.shiftConfig) {
     const inMin = clockInDt ? minutesOfDay(clockInDt) : null;
     const outMin = clockOutDt ? minutesOfDay(clockOutDt) : null;
-    const sc = computeShift(inMin, outMin, input.shiftConfig);
+    const jadwal = jamJadwal(input.schedule);
+    const sc = jadwal
+      ? computeScheduled(inMin, outMin, jadwal, input.schedule!.lateToleranceMinutes, input.shiftConfig)
+      : computeShift(inMin, outMin, input.shiftConfig);
     return {
       ...base,
       clockIn,

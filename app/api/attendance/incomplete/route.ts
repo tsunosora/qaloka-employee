@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireSession, json, route } from "@/lib/http";
-import { computeShift, suggestMissingTime, loadShiftConfig } from "@/lib/services/attendance/shift";
+import { computeShift, jamJadwal, suggestMissingTime, loadShiftConfig } from "@/lib/services/attendance/shift";
+import { jadwalEfektif } from "@/lib/services/jadwal-shift/efektif";
 import { muatPetaJamMagang } from "@/lib/services/magang/jam-kerja-db";
 
 function fmt(d: Date): string {
@@ -41,6 +42,7 @@ export const GET = route(async (req: Request) => {
 
   const cfg = await loadShiftConfig();
   const jamMagang = await muatPetaJamMagang(prisma, cfg.lateToleranceMinutes, [...byEmp.keys()]);
+  const jadwal = await jadwalEfektif(prisma, [...byEmp.keys()], dateStr, dateStr);
   const result = [];
   for (const [employeeId, list] of byEmp) {
     const ins = list.filter((s) => s.scanType === "in");
@@ -58,6 +60,7 @@ export const GET = route(async (req: Request) => {
     const shift = computeShift(inMin, outMin, cfg).shift;
     // Anak magang berjam khusus: saran = jam masuk/pulang magangnya, bukan jam toko.
     const jm = jamMagang.get(employeeId, dateStr);
+    const jj = jamJadwal(jadwal.get(employeeId, dateStr).schedule);
 
     result.push({
       employeeId,
@@ -67,7 +70,9 @@ export const GET = route(async (req: Request) => {
       clockIn: hasIn ? fmt(ins[0].scanDate) : null,
       clockOut: hasOut ? fmt(outs[outs.length - 1].scanDate) : null,
       missing,
-      suggested: jm ? (missing === "in" ? jm.jamMasuk : jm.jamPulang) : suggestMissingTime(shift, missing, cfg),
+      suggested: jm
+        ? (missing === "in" ? jm.jamMasuk : jm.jamPulang)
+        : ((missing === "in" ? jj?.masuk : jj?.pulang) ?? suggestMissingTime(shift, missing, cfg)),
     });
   }
 

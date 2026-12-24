@@ -1,5 +1,5 @@
 import { computeAttendanceRow, type ScheduleInfo } from "./report";
-import { computeShift, suggestMissingTime, type ShiftConfig, type ShiftKind } from "./shift";
+import { computeShift, jamJadwal, suggestMissingTime, type ShiftConfig, type ShiftKind } from "./shift";
 import type { ParsedScanRow } from "./import-html";
 import type { JamMagangHari } from "./jam-magang";
 
@@ -172,10 +172,12 @@ export function buildImportPreview(
     const hari = opts.jadwalHari?.(emp.id, r.dateISO) ?? null;
     const liburHari = holiday || Boolean(hari?.libur);
     const jamMagang = opts.jamMagang?.(emp.id, r.dateISO) ?? null;
+    const schedule = hari ? hari.schedule : emp.workSchedule;
+    const jadwal = jamJadwal(schedule);
     const computed = computeAttendanceRow({
       employeeId: emp.id,
       date: r.dateISO,
-      schedule: hari ? hari.schedule : emp.workSchedule,
+      schedule,
       isHoliday: liburHari,
       shiftConfig: opts.shiftConfig ?? null,
       jamMagang,
@@ -188,8 +190,8 @@ export function buildImportPreview(
     // Mode flexible (jam masuk bebas): pertahankan label "flexible", tak ada shift jam-dinding.
     const isFlexible = computed.shift === "flexible";
     let shift: ShiftKind | null = isFlexible ? "flexible" : null;
-    if (jamMagang) {
-      // Anak magang berjam khusus: satu shift tetap; saran jam yang hilang = jam masuk/pulang magangnya.
+    if (jamMagang || jadwal) {
+      // Jam khusus (magang / jadwal berjam): shift dari hasil hitung; saran jam = jam khususnya.
       shift = computed.clockIn || computed.clockOut ? computed.shift : null;
     } else if (!isFlexible && opts.shiftConfig && (computed.clockIn || computed.clockOut)) {
       shift = computeShift(
@@ -204,6 +206,8 @@ export function buildImportPreview(
     let suggested: string | null = null;
     if (jamMagang) {
       if (!!computed.clockIn !== !!computed.clockOut) suggested = computed.clockIn ? jamMagang.jamPulang : jamMagang.jamMasuk;
+    } else if (jadwal) {
+      if (!!computed.clockIn !== !!computed.clockOut) suggested = computed.clockIn ? jadwal.pulang : jadwal.masuk;
     } else if (!isFlexible && opts.shiftConfig && shift && !!computed.clockIn !== !!computed.clockOut) {
       suggested = suggestMissingTime(shift, computed.clockIn ? "out" : "in", opts.shiftConfig);
     }
