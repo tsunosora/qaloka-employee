@@ -5,6 +5,7 @@ import { api } from "@/lib/fetcher";
 import { IconAlert, IconCheck, IconX } from "@/components/ui/icons";
 import { Modal } from "@/components/ui/Modal";
 import { soft } from "@/components/portal/ui";
+import { PetaArea } from "@/components/absen/PetaArea";
 
 type Row = {
   id: number;
@@ -18,6 +19,8 @@ type Row = {
   jarakM: number | null;
   lokasi: string | null;
   radiusM: number | null;
+  titikLokasi: { nama: string; lat: number; lng: number; radiusM: number } | null;
+  tempat: string | null;
   status: "menunggu" | "diterima" | "ditolak";
   alasan: string | null;
   catatan: string | null;
@@ -58,6 +61,12 @@ export default function AbsenLuarPage() {
   const [putus, setPutus] = useState<{ row: Row; aksi: "setujui" | "tolak" } | null>(null);
   const [catatan, setCatatan] = useState("");
   const [sibuk, setSibuk] = useState(false);
+  const [simpan, setSimpan] = useState(false);
+  const [petaBuka, setPetaBuka] = useState<Record<number, boolean>>({});
+  const [namaLokasi, setNamaLokasi] = useState("");
+  const [radius, setRadius] = useState("100");
+  const radiusSah = Number.isInteger(Number(radius)) && Number(radius) >= 30 && Number(radius) <= 2000;
+  const lokasiSah = !simpan || (namaLokasi.trim().length > 0 && radiusSah);
 
   const [versi, setVersi] = useState(0);
   const muat = useCallback(() => setVersi((v) => v + 1), []);
@@ -82,11 +91,15 @@ export default function AbsenLuarPage() {
     try {
       await api(`/api/absen-hp/persetujuan/${putus.row.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ aksi: putus.aksi, catatan: catatan || null }),
+        body: JSON.stringify({
+          aksi: putus.aksi,
+          catatan: catatan || null,
+          simpanLokasi: putus.aksi === "setujui" && simpan ? { nama: namaLokasi.trim(), radiusM: Number(radius) } : null,
+        }),
       });
       setInfo(
         putus.aksi === "setujui"
-          ? `Absen ${putus.row.nama} jam ${jamSaja(putus.row.waktu)} tercatat di absensi.`
+          ? `Absen ${putus.row.nama} jam ${jamSaja(putus.row.waktu)} tercatat di absensi.${simpan ? ` Lokasi "${namaLokasi.trim()}" disimpan sebagai lokasi kerja.` : ""}`
           : `Pengajuan ${putus.row.nama} ditolak. Absensi tidak berubah.`,
       );
       setPutus(null);
@@ -170,7 +183,10 @@ export default function AbsenLuarPage() {
                   </span>
                 </div>
 
-                <p className="mt-2 rounded-xl border border-border bg-surface-2 p-3 text-sm text-muted">{r.alasan}</p>
+                <p className="mt-2 rounded-xl border border-border bg-surface-2 p-3 text-sm text-muted">
+                  {r.tempat && <b className="block text-fg">{r.tempat}</b>}
+                  {r.alasan}
+                </p>
 
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtle">
                   <span>
@@ -180,10 +196,18 @@ export default function AbsenLuarPage() {
                   </span>
                   <span>GPS ±{r.akurasiM} m</span>
                   <a href={`https://www.google.com/maps?q=${r.lat},${r.lng}`} target="_blank" rel="noreferrer" className="text-primary underline">
-                    Lihat di peta
+                    Buka Google Maps
                   </a>
                   {r.diputusOleh && <span>Diputus oleh {r.diputusOleh}</span>}
                 </div>
+
+                {/* Yang menunggu langsung berpeta; riwayat dibuka bila perlu (hemat tile). */}
+                <details className="mt-2" open={r.status === "menunggu"} onToggle={(e) => { const terbuka = e.currentTarget.open; setPetaBuka((p) => (p[r.id] === terbuka ? p : { ...p, [r.id]: terbuka })); }}>
+                  <summary className="cursor-pointer py-1 text-xs font-medium text-primary">Peta</summary>
+                  {(petaBuka[r.id] ?? r.status === "menunggu") && (
+                    <PetaArea lokasi={r.titikLokasi ? [{ id: r.id, ...r.titikLokasi }] : []} posisi={{ lat: r.lat, lng: r.lng, akurasiM: r.akurasiM }} labelPosisi="Posisi karyawan" />
+                  )}
+                </details>
 
                 {r.catatan && (
                   <p className="mt-2 text-xs text-muted">
@@ -197,6 +221,9 @@ export default function AbsenLuarPage() {
                       onClick={() => {
                         setPutus({ row: r, aksi: "setujui" });
                         setCatatan("");
+                        setSimpan(false);
+                        setNamaLokasi(r.tempat ?? "");
+                        setRadius("100");
                       }}
                       className="btn-primary h-9 text-xs"
                     >
@@ -232,6 +259,28 @@ export default function AbsenLuarPage() {
               ? "Satu absen dicatat di absensi dengan jam saat karyawan mengajukan, lalu label masuk/pulang dan status telat hari itu dihitung ulang bersama scan mesin."
               : "Absensi tidak diubah sama sekali. Karyawan melihat status Ditolak beserta catatan Anda di halaman absennya."}
           </p>
+          {putus.aksi === "setujui" && (
+            <div className="mt-4 text-sm">
+              <label className="flex min-h-11 items-center gap-2 font-medium text-fg">
+                <input type="checkbox" className="h-5 w-5" checked={simpan} onChange={(e) => setSimpan(e.target.checked)} />
+                Simpan sebagai lokasi kerja tetap
+              </label>
+              {simpan && (
+                <div className="mt-2 grid grid-cols-[1fr_7rem] gap-2">
+                  <label className="space-y-1.5">
+                    <span className="text-muted">Nama lokasi</span>
+                    <input className="input" maxLength={100} value={namaLokasi} onChange={(e) => setNamaLokasi(e.target.value)} />
+                  </label>
+                  <label className="space-y-1.5">
+                    <span className="text-muted">Radius (m)</span>
+                    <input className="input" type="number" min={30} max={2000} value={radius} onChange={(e) => setRadius(e.target.value)} />
+                  </label>
+                  {!radiusSah && <p className="col-span-2 text-xs text-danger">Radius 30–2000 meter.</p>}
+                  {putus.row.akurasiM > 50 && <p className="col-span-2 text-xs text-muted">Akurasi GPS saat diajukan ±{putus.row.akurasiM} m — pertimbangkan radius lebih lebar.</p>}
+                </div>
+              )}
+            </div>
+          )}
           <label className="mt-4 block space-y-1.5 text-sm">
             <span className="font-medium text-muted">
               Catatan untuk karyawan {putus.aksi === "tolak" ? "(disarankan)" : "(opsional)"}
@@ -242,7 +291,7 @@ export default function AbsenLuarPage() {
             <button onClick={() => setPutus(null)} className="btn-ghost h-10">
               Batal
             </button>
-            <button onClick={kirim} disabled={sibuk} className="btn-primary h-10">
+            <button onClick={kirim} disabled={sibuk || (putus.aksi === "setujui" && !lokasiSah)} className="btn-primary h-10">
               {sibuk ? "Menyimpan…" : "Konfirmasi"}
             </button>
           </div>

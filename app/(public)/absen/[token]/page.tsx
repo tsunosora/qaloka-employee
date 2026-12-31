@@ -7,7 +7,10 @@ import { PinGate } from "@/components/portal/PinGate";
 import { NamaMerek, UbinLogo } from "@/components/QendaliMark";
 import { IconAlert, IconCheck, IconClock } from "@/components/ui/icons";
 import type { PortalState } from "@/components/portal/types";
-import { bacaLokasi, idPerangkat, jamDari, kecilkan, pesanDari, pesanFotoGagal, pulangAwal, teksJarak } from "@/components/absen/peramban";
+import { bacaLokasi, idPerangkat, jamDari, kecilkan, pesanDari, pesanFotoGagal, pulangAwal, statusHariIni, teksJarak } from "@/components/absen/peramban";
+import { PetaArea } from "@/components/absen/PetaArea";
+import { JamSekarang } from "@/components/absen/JamSekarang";
+import { statusArea } from "@/lib/services/absen-hp/geo";
 import { RekapTim } from "@/components/absen/RekapTim";
 import { KameraSelfie } from "@/components/absen/KameraSelfie";
 
@@ -18,10 +21,10 @@ type Absen = {
   bolehLuar: boolean;
   pengajuan: Pengajuan[];
   jamPulang?: string | null;
-  lokasi: { id: number; nama: string; radiusM: number; wajibQr: boolean }[];
+  lokasi: { id: number; nama: string; lat: number; lng: number; radiusM: number; wajibQr: boolean }[];
   hariIni: { id: number; jam: string; jenis: string | null; lewat: "hp" | "tim" | "mesin" }[];
 };
-type Pengajuan = { id: number; jam: string; status: "menunggu" | "diterima" | "ditolak"; alasan: string | null; catatan: string | null; lokasi: string | null; jarakM: number | null };
+type Pengajuan = { id: number; jam: string; status: "menunggu" | "diterima" | "ditolak"; tempat: string | null; alasan: string; catatan: string | null; lokasi: string | null; jarakM: number | null };
 type Keadaan = PortalState & { absen?: Absen };
 type Tolak = { ok: false; kode: string; alasan: string; perluQr?: boolean; bolehLuar?: boolean };
 type Terima =
@@ -40,6 +43,12 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
   const [tidakSah, setTidakSah] = useState(false);
   const [langkah, setLangkah] = useState<"diam" | "konfirmasi" | "lokasi" | "foto" | "kamera" | "kirim" | "qr" | "luar">("diam");
   const [alasan, setAlasan] = useState("");
+  const [tempat, setTempat] = useState("");
+  // Posisi HP untuk peta saja; yang dikirim saat absen tetap dibaca baru sesudah foto.
+  const [posisi, setPosisi] = useState<{ lat: number; lng: number; akurasiM: number } | null>(null);
+  const [gpsGagal, setGpsGagal] = useState<"" | "ditolak" | "gagal">("");
+  const [ulangGps, setUlangGps] = useState(0);
+  const idPantau = useRef<number | null>(null);
   const [pesan, setPesan] = useState<{ ok: boolean; teks: string } | null>(null);
   // Layar "Absen tim" untuk PIC lapangan = rekap harian tim (components/absen/RekapTim.tsx).
   const [layarTim, setLayarTim] = useState(false);
@@ -57,6 +66,26 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
     muat();
   }, [muat]);
 
+  // Pantauan peta berhenti selagi posisi untuk absen dibaca: pantauan yang masih jalan bisa membuat
+  // getCurrentPosition (maximumAge 0) menunggu sampai habis waktu.
+  const pantauPosisi = !!keadaan?.absen?.aktif && !keadaan.asManager && langkah !== "lokasi";
+  useEffect(() => {
+    const geo = typeof navigator === "undefined" ? undefined : navigator.geolocation;
+    if (!pantauPosisi || !geo?.watchPosition) return;
+    const id = (idPantau.current = geo.watchPosition(
+      (p) => {
+        setPosisi({ lat: p.coords.latitude, lng: p.coords.longitude, akurasiM: p.coords.accuracy });
+        setGpsGagal("");
+      },
+      (e) => {
+        setGpsGagal(e.code === 1 ? "ditolak" : "gagal");
+        if (e.code === 1) setPosisi(null);
+      },
+      { enableHighAccuracy: true, maximumAge: 10000 },
+    ));
+    return () => geo.clearWatch(id);
+  }, [pantauPosisi, ulangGps]);
+
   // Kamera dibuka LANGSUNG di dalam ketukan, lokasi dibaca SESUDAH foto diambil. Urutannya penting:
   // peramban hanya mengizinkan membuka kamera/pemilih berkas sesaat setelah ketukan, jadi kalau GPS
   // dibaca dulu dan butuh beberapa detik, kamera diam-diam tidak terbuka dan tombolnya macet.
@@ -64,7 +93,7 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
     setPesan(null);
     const a = keadaan?.absen;
     // Pulang sebelum jadwal: tanya dulu, SEBELUM kamera (bawaan maupun di halaman) terbuka.
-    if (a && a.hariIni.length % 2 === 1 && pulangAwal(a.jamPulang)) return setLangkah("konfirmasi");
+    if (a && statusHariIni(a.hariIni, a.pengajuan).sudahMasuk && pulangAwal(a.jamPulang)) return setLangkah("konfirmasi");
     bukaKamera();
   }
 
@@ -93,6 +122,7 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
   async function lanjutkan(foto: Blob) {
     setPesan(null);
     setLangkah("lokasi");
+    if (idPantau.current !== null) navigator.geolocation.clearWatch(idPantau.current);
     try {
       tertunda.current = { foto, pos: await bacaLokasi() };
     } catch {
@@ -116,6 +146,7 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
     if (luar) {
       fd.set("luar", "1");
       fd.set("alasan", alasan);
+      fd.set("tempat", tempat);
     }
     try {
       const r = await fetch(`/api/public/absen/${token}/absen`, { method: "POST", body: fd });
@@ -131,6 +162,7 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
       if (d.ok && d.menunggu) {
         tertunda.current = null;
         setAlasan("");
+        setTempat("");
         setLangkah("diam");
         setPesan({
           ok: true,
@@ -151,7 +183,7 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
         // Di luar radius: foto & lokasi yang sudah diambil DIPERTAHANKAN, tinggal menulis alasan.
         setPesan({ ok: false, teks: d.alasan });
         setLangkah("luar");
-      } else if (luar && ["alasan_pendek", "alasan_panjang"].includes(d.kode)) {
+      } else if (luar && ["tempat_kosong", "alasan_pendek", "alasan_panjang"].includes(d.kode)) {
         setPesan({ ok: false, teks: d.alasan });
         setLangkah("luar");
       } else if (d.perluQr) {
@@ -199,7 +231,8 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
 
   const a = keadaan.absen;
   const sibuk = langkah === "konfirmasi" || langkah === "lokasi" || langkah === "kirim";
-  const sudahMasuk = (a?.hariIni.length ?? 0) % 2 === 1;
+  const hari = statusHariIni(a?.hariIni ?? [], a?.pengajuan);
+  const area = a && posisi ? statusArea(a.lokasi, posisi.lat, posisi.lng) : null;
 
   return (
     <main className="ambient relative min-h-screen bg-bg">
@@ -215,11 +248,10 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
         </div>
 
         <section className="glass-2 rounded-3xl p-5 text-center shadow-xl">
-          <div className="text-sm text-muted">Halo,</div>
-          <div className="font-display text-2xl font-bold text-fg">{keadaan.employee.fullName}</div>
-          <div className="mt-1 text-sm text-subtle">
-            {new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" })}
+          <div className="mb-2 text-sm text-muted">
+            Halo, <b className="text-fg">{keadaan.employee.fullName}</b>
           </div>
+          <JamSekarang />
 
           {keadaan.asManager ? (
             <p className="mt-4 rounded-xl px-3 py-2 text-sm" style={soft("var(--warning)")}>
@@ -230,13 +262,47 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
               Absen lewat HP belum dinyalakan untuk Anda. Hubungi owner.
             </p>
           ) : (
-            <button
-              onClick={mulai}
-              disabled={sibuk}
-              className="btn-primary mt-5 h-16 w-full text-lg disabled:opacity-60"
-            >
-              {langkah === "lokasi" ? "Membaca lokasi…" : langkah === "foto" ? "Ambil foto wajah…" : langkah === "kirim" ? "Mengirim…" : sudahMasuk ? "Absen Pulang" : "Absen Masuk"}
-            </button>
+            <>
+              <p className="mt-3 text-base font-semibold text-fg">{hari.teks}</p>
+              <button
+                onClick={mulai}
+                disabled={sibuk}
+                className="btn-primary mt-3 h-20 w-full text-xl font-bold disabled:opacity-60"
+              >
+                {langkah === "lokasi" ? "Membaca lokasi…" : langkah === "foto" ? "Ambil foto wajah…" : langkah === "kirim" ? "Mengirim…" : hari.tombol}
+              </button>
+              {langkah === "foto" && (
+                <button className="mt-2 min-h-11 text-sm text-primary underline" onClick={() => setLangkah("kamera")}>
+                  Kamera tidak terbuka? Tekan di sini
+                </button>
+              )}
+              <div className="mt-3 space-y-3" aria-live="polite">
+                {area ? (
+                  <p className="rounded-xl px-3 py-2 text-base font-bold" style={soft(area.dalam ? "var(--success)" : "var(--danger)")}>
+                    {area.dalam ? "Anda di dalam area" : `Anda di luar area (${teksJarak(area.jarakM)})`}
+                    <span className="block text-sm font-normal">
+                      {area.dalam ? area.lokasi.nama : `${teksJarak(area.jarakM)} dari ${area.lokasi.nama}.`}
+                      {!area.dalam && a.bolehLuar && " Tetap tekan tombol di atas untuk mengajukan lokasi baru."}
+                    </span>
+                  </p>
+                ) : gpsGagal ? (
+                  <div className="rounded-xl px-3 py-2 text-sm" style={soft("var(--danger)")}>
+                    <b>{gpsGagal === "ditolak" ? "Izin lokasi ditolak." : "Lokasi HP belum terbaca."}</b>
+                    <span className="block">
+                      {gpsGagal === "ditolak"
+                        ? "Tekan ikon gembok di samping alamat web, pilih Izin, nyalakan Lokasi, lalu tekan Coba lagi."
+                        : "Nyalakan GPS dan pindah ke tempat terbuka, lalu tekan Coba lagi."}
+                    </span>
+                    <button className="btn-ghost mt-2 h-11 w-full" onClick={() => (gpsGagal === "ditolak" ? location.reload() : setUlangGps((n) => n + 1))}>
+                      Coba lagi
+                    </button>
+                  </div>
+                ) : (
+                  !posisi && <p className="text-sm text-muted">Mencari lokasi HP…</p>
+                )}
+                {(posisi || a.lokasi.length > 0) && <PetaArea lokasi={a.lokasi} posisi={posisi} />}
+              </div>
+            </>
           )}
 
           {!keadaan.asManager && a?.aktif && a.tim && !layarTim && (
@@ -285,11 +351,14 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
 
         {langkah === "luar" && (
           <section className="glass-2 rounded-3xl p-4 shadow-xl">
-            <h2 className="text-sm font-semibold text-fg">Ajukan absen di luar lokasi</h2>
-            <p className="mt-1 text-xs leading-relaxed text-muted">
-              Foto dan lokasi Anda barusan ikut dikirim. Absen baru tercatat setelah owner menyetujuinya — waktunya tetap
-              jam Anda mengajukan sekarang.
+            <h2 className="text-base font-semibold text-fg">Ajukan lokasi baru</h2>
+            <p className="mt-1 text-sm leading-relaxed text-muted">
+              Foto dan titik posisi Anda ikut dikirim. Absen menunggu persetujuan atasan; jamnya tetap jam sekarang.
             </p>
+            <label className="mt-3 block space-y-1.5 text-sm">
+              <span className="font-medium text-muted">Nama tempat (wajib)</span>
+              <input className="input h-12" maxLength={80} autoComplete="off" placeholder="mis. Rumah Pak Budi" value={tempat} onChange={(e) => setTempat(e.target.value)} />
+            </label>
             <label className="mt-3 block space-y-1.5 text-sm">
               <span className="font-medium text-muted">Alasan (wajib)</span>
               <textarea
@@ -307,12 +376,13 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
                 onClick={() => {
                   tertunda.current = null;
                   setAlasan("");
+                  setTempat("");
                   setLangkah("diam");
                 }}
               >
                 Batal
               </button>
-              <button className="btn-primary h-11 flex-1 disabled:opacity-60" disabled={alasan.trim().length < 5} onClick={() => kirim(null, true)}>
+              <button className="btn-primary h-11 flex-1 disabled:opacity-60" disabled={tempat.trim().length < 3 || alasan.trim().length < 5} onClick={() => kirim(null, true)}>
                 Kirim pengajuan
               </button>
             </div>
@@ -334,6 +404,7 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
                     </span>
                   </div>
                   <div className="text-xs text-subtle">
+                    {p.tempat ? `${p.tempat} — ` : ""}
                     {p.alasan}
                     {p.lokasi && p.jarakM !== null ? ` · ${teksJarak(p.jarakM)} dari ${p.lokasi}` : ""}
                   </div>
@@ -371,7 +442,6 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
             Absen diterima kalau Anda berada di{" "}
             {a.lokasi.length ? a.lokasi.map((l) => `${l.nama} (${l.radiusM} m)`).join(", ") : "lokasi kerja"}, berfoto, dan memakai
             HP yang sama dengan absen pertama Anda.
-            {a.bolehLuar && " Sedang di luar lokasi (dinas, kunjungan)? Anda bisa mengajukan absen dengan alasan — tercatat setelah disetujui owner."}
           </p>
         )}
       </div>

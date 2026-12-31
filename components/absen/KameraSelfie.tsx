@@ -46,10 +46,14 @@ export function KameraSelfie({ sebab, onFoto, onBatal }: { sebab?: string; onFot
 
   return (
     <section className="glass-2 rounded-3xl p-4 text-center shadow-xl">
-      <div className="text-base font-semibold text-fg">Tekan tombol “Ambil foto” di bawah</div>
-      <p className="mb-2 mt-1 text-xs text-subtle">Foto dari kamera HP tidak bisa dipakai, jadi pakai kamera di halaman ini.</p>
+      <div className="text-base font-semibold text-fg">{galat ? "Kamera belum bisa dipakai" : "Tekan tombol “Ambil foto” di bawah"}</div>
+      <p className="mb-2 mt-1 text-xs text-subtle">Foto diambil langsung dengan kamera di halaman ini.</p>
       {galat && sebab && <p className="mb-2 text-xs text-muted">{sebab}</p>}
-      {galat && <p className="mb-2 text-sm text-danger">{galat}</p>}
+      {galat && (
+        <p className="mb-2 text-sm text-danger">
+          {galat} Tekan ikon gembok di samping alamat web, pilih Izin, nyalakan Kamera, lalu muat ulang halaman.
+        </p>
+      )}
       <video
         ref={video}
         playsInline

@@ -13,7 +13,7 @@ function masukan(ubah: Partial<MasukanLuar> = {}): MasukanLuar {
   return {
     aktif: true, perangkatTerdaftar: null, idPerangkat: ID_HP, lokasi: [TOKO],
     lat: geser(2000), lng: TOKO.lng, akurasiM: 20, qr: null, absenTerakhir: null, nowMs: NOW,
-    izinkan: true, alasan: "kunjungan ke pelanggan", pengajuanHariIni: 0, ...ubah,
+    izinkan: true, tempat: "Rumah Pak Budi", alasan: "kunjungan ke pelanggan", pengajuanHariIni: 0, ...ubah,
   };
 }
 
@@ -26,6 +26,11 @@ describe("absen di luar lokasi — pengajuan", () => {
       expect(k.jarakM).toBeGreaterThan(1900);
       expect(k.sidik).toBe(sidikPerangkat(ID_HP));
     }
+  });
+
+  test("nama tempat wajib diisi — ditegakkan di server", () => {
+    expect(putuskanAbsenLuar(masukan({ tempat: "  " }))).toMatchObject({ ok: false, kode: "tempat_kosong" });
+    expect(putuskanAbsenLuar(masukan({ tempat: "x".repeat(81) }))).toMatchObject({ ok: false, kode: "tempat_kosong" });
   });
 
   test("tanpa lokasi absen sama sekali tetap boleh mengajukan; jarak kosong", () => {

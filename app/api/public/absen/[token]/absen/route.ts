@@ -13,7 +13,7 @@ const angka = (v: FormDataEntryValue | null) => (v === null || v === "" ? NaN : 
 
 /**
  * PUBLIK (sesi PIN karyawan) — absen dari HP. Multipart: foto, lat, lng, akurasi, perangkat, qr.
- * Dengan `luar=1` + `alasan`: PENGAJUAN absen di luar lokasi (menunggu persetujuan owner).
+ * Dengan `luar=1` + `tempat` + `alasan`: PENGAJUAN absen di luar lokasi (menunggu persetujuan owner).
  * Satu jalur, bukan jalur baru, supaya ikut pengecualian mode hanya-baca absen HP
  * (lib/lisensi/aturan-jalur.ts) — data kehadiran tidak boleh hilang karena telat bayar.
  *
@@ -70,7 +70,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
     const pengajuanHariIni = await prisma.absenHpBukti.count({
       where: { employeeId: employee.id, alasan: { not: null }, createdAt: { gte: awalHari } },
     });
-    keputusanLuar = putuskanAbsenLuar({ ...dasar, izinkan: izinkanLuar, alasan: String(form.get("alasan") ?? ""), pengajuanHariIni });
+    keputusanLuar = putuskanAbsenLuar({ ...dasar, izinkan: izinkanLuar, tempat: String(form.get("tempat") ?? ""), alasan: String(form.get("alasan") ?? ""), pengajuanHariIni });
     if (!keputusanLuar.ok) {
       tolak(`luar:${keputusanLuar.kode}`);
       return json(keputusanLuar, { status: 422 });
@@ -109,7 +109,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
     const jarak = keputusanLuar.jarakM === null ? "belum ada lokasi absen" : `${keputusanLuar.jarakM} m dari ${keputusanLuar.lokasi?.nama}`;
     await notifyManagers("absen_luar", {
       title: "Absen di luar lokasi menunggu persetujuan",
-      message: `${employee.fullName} · ${jarak} · "${keputusanLuar.alasan.slice(0, 80)}"`,
+      message: `${employee.fullName} · ${keputusanLuar.tempat} · ${jarak} · "${keputusanLuar.alasan.slice(0, 80)}"`,
       buktiId: p.id,
       employeeId: employee.id,
       href: "/attendance/absen-luar",

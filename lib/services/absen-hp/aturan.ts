@@ -10,6 +10,7 @@
  *    benar-benar berdiri di depan layarnya. Satu-satunya yang tidak bisa diakali dari rumah.
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { jarakMeter } from "./geo";
 
 /** GPS yang lebih kabur dari ini ditolak — titiknya bisa saja di luar radius. */
 export const AKURASI_MAKS_M = 150;
@@ -22,19 +23,11 @@ export const AWALAN_QR = "QE1";
 
 export type Lokasi = { id: number; nama: string; lat: number; lng: number; radiusM: number; wajibQr: boolean; qrRahasia: string };
 
-/** Jarak dua titik di permukaan bumi, meter (haversine). */
+export { jarakMeter };
+
 /** Jarak yang enak dibaca: 850 m, 3,2 km — satu bentuk untuk HP karyawan dan halaman owner. */
 export function teksJarak(m: number): string {
   return m < 1000 ? `${m} m` : `${(m / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} km`;
-}
-
-export function jarakMeter(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const R = 6371000;
-  const rad = (d: number) => (d * Math.PI) / 180;
-  const dLat = rad(lat2 - lat1);
-  const dLng = rad(lng2 - lng1);
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
 export function lokasiTerdekat(daftar: readonly Lokasi[], lat: number, lng: number): { lokasi: Lokasi; jarakM: number } | null {
@@ -157,6 +150,9 @@ export const SETELAN_LUAR = "absen_hp_luar_lokasi";
 export const MAKS_LUAR_PER_HARI = 6;
 export const ALASAN_MIN = 5;
 export const ALASAN_MAKS = 500;
+/** Nama tempat yang diusulkan karyawan (dipakai juga sebagai nama bawaan lokasi kerja baru). */
+export const TEMPAT_MIN = 3;
+export const TEMPAT_MAKS = 80;
 /** Kode tolakan putuskanAbsen() yang boleh diganti dengan pengajuan. */
 export const KODE_BOLEH_LUAR: readonly string[] = ["di_luar", "tanpa_lokasi"];
 
@@ -166,12 +162,13 @@ export function luarDiizinkan(nilaiSetelan: string | null | undefined): boolean 
 
 export type MasukanLuar = Masukan & {
   izinkan: boolean; // setelan owner
+  tempat: string; // nama tempat yang diusulkan
   alasan: string;
   pengajuanHariIni: number; // pengajuan di luar lokasi milik karyawan ini sejak tengah malam
 };
 
 export type KeputusanLuar =
-  | { ok: true; lokasi: Lokasi | null; jarakM: number | null; sidik: string; kunciPerangkat: boolean; alasan: string }
+  | { ok: true; lokasi: Lokasi | null; jarakM: number | null; sidik: string; kunciPerangkat: boolean; tempat: string; alasan: string }
   | { ok: false; alasan: string; kode: string };
 
 /**
@@ -189,6 +186,11 @@ export function putuskanAbsenLuar(m: MasukanLuar): KeputusanLuar {
   }
   if (!KODE_BOLEH_LUAR.includes(dasar.kode)) return { ok: false, kode: dasar.kode, alasan: dasar.alasan };
 
+  const tempat = String(m.tempat ?? "").trim();
+  if (tempat.length < TEMPAT_MIN || tempat.length > TEMPAT_MAKS) {
+    return { ok: false, kode: "tempat_kosong", alasan: `Tulis nama tempatnya (${TEMPAT_MIN}–${TEMPAT_MAKS} huruf), mis. "Rumah Pak Budi".` };
+  }
+
   const alasan = String(m.alasan ?? "").trim();
   if (alasan.length < ALASAN_MIN) return { ok: false, kode: "alasan_pendek", alasan: `Tulis alasannya (minimal ${ALASAN_MIN} huruf), mis. "kunjungan ke pelanggan".` };
   if (alasan.length > ALASAN_MAKS) return { ok: false, kode: "alasan_panjang", alasan: `Alasan terlalu panjang (maksimal ${ALASAN_MAKS} huruf).` };
@@ -205,6 +207,7 @@ export function putuskanAbsenLuar(m: MasukanLuar): KeputusanLuar {
     jarakM: t ? Math.round(t.jarakM) : null,
     sidik,
     kunciPerangkat: !m.perangkatTerdaftar,
+    tempat,
     alasan,
   };
 }

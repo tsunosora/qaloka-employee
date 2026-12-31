@@ -113,6 +113,34 @@ export function pulangAwal(jamPulang: string | null | undefined, sekarang = new 
 
 export const jamDari = (t: string) => new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
 
+/**
+ * Status hari ini dalam bahasa paling sederhana + label tombol. Absen ganjil = sedang masuk.
+ * Pengajuan hari ini yang masih menunggu ikut dihitung, supaya karyawan tidak mengajukan berulang.
+ */
+export function statusHariIni(
+  hariIni: readonly { jam: string }[],
+  pengajuan: readonly { jam: string; status: string }[] = [],
+): { sudahMasuk: boolean; menunggu: boolean; tombol: "Absen Masuk" | "Absen Pulang"; teks: string } {
+  const hari = new Date().toDateString();
+  const semua = [
+    ...hariIni.map((h) => ({ jam: h.jam, menunggu: false })),
+    ...pengajuan.filter((p) => p.status === "menunggu" && new Date(p.jam).toDateString() === hari).map((p) => ({ jam: p.jam, menunggu: true })),
+  ].sort((a, b) => Date.parse(a.jam) - Date.parse(b.jam));
+  const sudahMasuk = semua.length % 2 === 1;
+  const akhir = semua.at(-1);
+  const jenis = sudahMasuk ? "masuk" : "pulang";
+  return {
+    sudahMasuk,
+    menunggu: !!akhir?.menunggu,
+    tombol: sudahMasuk ? "Absen Pulang" : "Absen Masuk",
+    teks: !akhir
+      ? "Anda belum absen hari ini."
+      : akhir.menunggu
+        ? `Absen ${jenis} jam ${jamDari(akhir.jam)} menunggu persetujuan atasan.`
+        : `Sudah absen ${jenis} jam ${jamDari(akhir.jam)}.`,
+  };
+}
+
 /** Sama dengan teksJarak() di lib/services/absen-hp/aturan.ts. */
 export const teksJarak = (m: number) =>
   m < 1000 ? `${m} m` : `${(m / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} km`;

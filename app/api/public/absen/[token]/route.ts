@@ -3,6 +3,7 @@ import { json, route } from "@/lib/http";
 import { keadaanPortal } from "@/lib/services/portal/keadaan";
 import { getSetting } from "@/lib/settings";
 import { SETELAN_LUAR, luarDiizinkan } from "@/lib/services/absen-hp/aturan";
+import { pecahAlasan } from "@/lib/services/absen-hp/geo";
 import { jamPulangTerjadwal } from "@/lib/services/absen-hp/pulang";
 import { jamJadwal, loadShiftConfig } from "@/lib/services/attendance/shift";
 import { jadwalEfektif } from "@/lib/services/jadwal-shift/efektif";
@@ -14,7 +15,7 @@ type Ctx = { params: Promise<{ token: string }> };
 /**
  * PUBLIK — keadaan halaman absen HP. Sebelum lewat PIN cuma identitas ringkas (sama dengan
  * portal); sesudahnya juga absen hari ini, lokasi absen, dan apakah HP ini boleh dipakai.
- * Koordinat lokasi TIDAK dikirim — HP tidak perlu tahu titiknya, cukup nama & radius.
+ * Koordinat lokasi dikirim (hanya sesudah PIN) untuk peta; keputusan dalam/luar area tetap di server.
  */
 export const GET = route<Ctx>(async (req, ctx) => {
   const { token } = await ctx.params;
@@ -34,7 +35,7 @@ export const GET = route<Ctx>(async (req, ctx) => {
     prisma.absenLokasi.findMany({
       where: { aktif: true },
       orderBy: { nama: "asc" },
-      select: { id: true, nama: true, radiusM: true, wajibQr: true },
+      select: { id: true, nama: true, lat: true, lng: true, radiusM: true, wajibQr: true },
     }),
     // Pengajuan absen di luar lokasi seminggu terakhir — karyawan perlu tahu sudah disetujui atau belum.
     prisma.absenHpBukti.findMany({
@@ -77,7 +78,7 @@ export const GET = route<Ctx>(async (req, ctx) => {
         id: p.id,
         jam: p.createdAt,
         status: p.status,
-        alasan: p.alasan,
+        ...pecahAlasan(p.alasan),
         catatan: p.catatanKeputusan,
         lokasi: p.lokasi?.nama ?? null,
         jarakM: p.jarakM < 0 ? null : p.jarakM,

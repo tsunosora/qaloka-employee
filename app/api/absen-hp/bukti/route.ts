@@ -1,3 +1,4 @@
+import { teksAlasan } from "@/lib/services/absen-hp/geo";
 import { prisma } from "@/lib/prisma";
 import { requireManager, json, route } from "@/lib/http";
 
@@ -37,7 +38,7 @@ export const GET = route(async (req) => {
       // Pengajuan di luar lokasi: "menunggu"/"ditolak" BELUM/TIDAK tercatat di absensi.
       status: d.status,
       luar: d.alasan !== null,
-      alasan: d.alasan,
+      alasan: d.alasan === null ? null : teksAlasan(d.alasan),
       jenis: d.attendanceId ? jenisDari.get(d.attendanceId) ?? null : null,
       foto: `/api/absen-hp/foto/${d.id}`,
     })),

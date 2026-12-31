@@ -1,7 +1,8 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
+import { gabungAlasan } from "./geo";
 import { relabelDeviceScans } from "@/lib/services/fingerspot/sync";
 import { recomputeStoredStatus } from "@/lib/services/attendance/recompute";
 import { jenisGambar, type Keputusan, type KeputusanLuar, type Lokasi } from "./aturan";
@@ -134,7 +135,7 @@ export async function catatPengajuanLuar(a: {
         qr: false,
         ip: a.ip,
         status: "menunggu",
-        alasan: k.alasan,
+        alasan: gabungAlasan(k.tempat, k.alasan),
       },
     });
     if (k.kunciPerangkat) {
@@ -153,9 +154,14 @@ export async function catatPengajuanLuar(a: {
  * Status diubah bersyarat ("menunggu" → "diterima") di dalam transaksi supaya dua klik
  * serentak tidak membuat dua baris absensi.
  */
-export async function setujuiPengajuanLuar(id: number, olehUserId: number | null, catatan: string | null): Promise<{ attendanceId: number } | null> {
+export async function setujuiPengajuanLuar(
+  id: number,
+  olehUserId: number | null,
+  catatan: string | null,
+  lokasiBaru?: { nama: string; radiusM: number } | null,
+): Promise<{ attendanceId: number } | null> {
   const hasil = await prisma.$transaction(async (tx) => {
-    const b = await tx.absenHpBukti.findUnique({ where: { id }, select: { employeeId: true, createdAt: true } });
+    const b = await tx.absenHpBukti.findUnique({ where: { id }, select: { employeeId: true, createdAt: true, lat: true, lng: true } });
     if (!b) return null;
     const kunci = await tx.absenHpBukti.updateMany({
       where: { id, status: "menunggu", attendanceId: null },
@@ -172,6 +178,11 @@ export async function setujuiPengajuanLuar(id: number, olehUserId: number | null
       },
     });
     await tx.absenHpBukti.update({ where: { id }, data: { attendanceId: att.id } });
+    if (lokasiBaru) {
+      await tx.absenLokasi.create({
+        data: { ...lokasiBaru, lat: b.lat, lng: b.lng, qrRahasia: randomBytes(32).toString("hex"), layarToken: randomUUID() },
+      });
+    }
     return { attendanceId: att.id, employeeId: b.employeeId, waktu: b.createdAt };
   });
   if (!hasil) return null;

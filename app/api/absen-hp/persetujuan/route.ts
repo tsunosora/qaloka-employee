@@ -1,3 +1,4 @@
+import { pecahAlasan } from "@/lib/services/absen-hp/geo";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireManager, json, route } from "@/lib/http";
@@ -23,7 +24,7 @@ export const GET = route(async (req) => {
         id: true, createdAt: true, lat: true, lng: true, akurasiM: true, jarakM: true, status: true,
         alasan: true, catatanKeputusan: true, decidedAt: true, attendanceId: true,
         employee: { select: { id: true, fullName: true, employeeCode: true } },
-        lokasi: { select: { nama: true, radiusM: true } },
+        lokasi: { select: { nama: true, radiusM: true, lat: true, lng: true } },
         decidedBy: { select: { name: true } },
       },
     }),
@@ -46,8 +47,9 @@ export const GET = route(async (req) => {
       jarakM: d.jarakM < 0 ? null : d.jarakM,
       lokasi: d.lokasi?.nama ?? null,
       radiusM: d.lokasi?.radiusM ?? null,
+      titikLokasi: d.lokasi ? { nama: d.lokasi.nama, lat: d.lokasi.lat, lng: d.lokasi.lng, radiusM: d.lokasi.radiusM } : null,
       status: d.status,
-      alasan: d.alasan,
+      ...pecahAlasan(d.alasan),
       catatan: d.catatanKeputusan,
       diputusPada: d.decidedAt,
       diputusOleh: d.decidedBy?.name ?? null,

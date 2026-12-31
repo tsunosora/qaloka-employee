@@ -46,7 +46,8 @@ describe("portal /me → absen HP", () => {
   const keadaan = readFileSync("lib/services/portal/keadaan.ts", "utf8");
   it("tombol absen hanya bila absen HP menyala & bukan mode owner, menuju /absen/<token>", () => {
     expect(me).toContain("state.absenHp && !state.asManager");
-    expect(me).toContain("href={`/absen/${token}`}");
+    expect(me).toContain("<KartuAbsen token={token} />");
+    expect(readFileSync("components/portal/KartuAbsen.tsx", "utf8")).toContain("href={`/absen/${token}`}");
   });
   it("absenHp = saklar karyawan DAN add-on hr.absen_hp termasuk lisensi", () => {
     expect(keadaan).toMatch(/absenHp: employee\.absenHp && lisensi\["hr\.absen_hp"\] !== false/);

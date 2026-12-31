@@ -28,6 +28,8 @@ export const ubahKaryawanSchema = z.object({
 export const putusPengajuanSchema = z.object({
   aksi: z.enum(["setujui", "tolak"]),
   catatan: z.string().trim().max(1000).nullish(),
+  // Saat menyetujui: jadikan titik pengajuan lokasi kerja tetap. Koordinatnya dibaca server dari bukti.
+  simpanLokasi: lokasiSchema.pick({ nama: true, radiusM: true }).nullish(),
 });
 
 export const setelanAbsenHpSchema = z.object({

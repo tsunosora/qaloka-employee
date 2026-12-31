@@ -26,7 +26,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   const catatan = parsed.data.catatan || null;
 
   if (parsed.data.aksi === "setujui") {
-    const r = await setujuiPengajuanLuar(id, oleh?.id ?? null, catatan);
+    const r = await setujuiPengajuanLuar(id, oleh?.id ?? null, catatan, parsed.data.simpanLokasi);
     if (!r) return json({ message: "Pengajuan ini sudah diputuskan." }, { status: 409 });
     return json({ ok: true, status: "diterima", attendanceId: r.attendanceId });
   }

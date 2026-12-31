@@ -1,11 +1,10 @@
 "use client";
 
-import { use, useCallback, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/fetcher";
+import { KartuAbsen } from "@/components/portal/KartuAbsen";
 import {
   IconAlert,
-  IconArrowRight,
-  IconAttendance,
   IconChevronLeft,
   IconChevronRight,
   IconLogout,
@@ -53,19 +52,6 @@ export default function EmployeePortalPage({ params }: { params: Promise<{ token
   const [data, setData] = useState<Overview | null>(null);
   const [loadError, setLoadError] = useState("");
   const [showPinForm, setShowPinForm] = useState(false);
-  // Deret tab lebih lebar dari layar HP: tab yang aktif digulir masuk ke pandangan. Yang disentuh
-  // cuma scrollLeft deret itu — scrollIntoView ikut menggulir seluruh halaman.
-  const deretTab = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const nav = deretTab.current;
-    const aktif = nav?.querySelector<HTMLElement>("[aria-current=page]");
-    if (!nav || !aktif) return;
-    const kiri = aktif.offsetLeft - nav.offsetLeft;
-    if (kiri < nav.scrollLeft || kiri + aktif.offsetWidth > nav.scrollLeft + nav.clientWidth) {
-      nav.scrollLeft = Math.max(0, kiri - (nav.clientWidth - aktif.offsetWidth) / 2);
-    }
-  }, [tab, state?.authenticated]);
-
   const loadState = useCallback(async () => {
     try {
       const s = await api<PortalState>(`/api/public/portal/${token}?v=1${ownerQuery}`);
@@ -178,6 +164,10 @@ export default function EmployeePortalPage({ params }: { params: Promise<{ token
           )}
         </header>
 
+        {/* Absen lewat HP (add-on): halaman absennya terpisah (/absen/<token>) tapi memakai sesi PIN
+            yang sama, jadi tidak perlu PIN ulang. Mode owner tidak bisa mengabsenkan → tidak tampil. */}
+        {state.absenHp && !state.asManager && <KartuAbsen token={token} />}
+
         {state.asManager && (
           <div
             className="flex flex-wrap items-center gap-2 rounded-2xl px-4 py-3 text-sm"
@@ -195,33 +185,15 @@ export default function EmployeePortalPage({ params }: { params: Promise<{ token
 
         {showPinForm && <ChangePinForm token={token} onDone={() => setShowPinForm(false)} />}
 
-        {/* Absen lewat HP (add-on): halaman absennya terpisah (/absen/<token>) tapi memakai sesi PIN
-            yang sama, jadi tidak perlu PIN ulang. Mode owner tidak bisa mengabsenkan → tidak tampil. */}
-        {state.absenHp && !state.asManager && (
-          <a
-            href={`/absen/${token}`}
-            className="glass flex min-h-[64px] items-center gap-3 rounded-2xl p-3 pr-4 transition hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-          >
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary to-primary-2 text-on-primary shadow-lg shadow-primary/25">
-              <IconAttendance className="text-[20px]" aria-hidden />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-semibold text-fg">Absen masuk / pulang</span>
-              <span className="block text-xs text-muted">Foto wajah + lokasi HP, di tempat kerja yang terdaftar</span>
-            </span>
-            <IconArrowRight className="shrink-0 text-[18px] text-muted" aria-hidden />
-          </a>
-        )}
-
         <div className="flex flex-wrap items-center gap-2">
-          {/* Tab di barisnya sendiri: kalau berbagi baris dengan pemilih bulan, di HP cuma satu tab yang terlihat. */}
-          <nav ref={deretTab} className="glass flex w-full gap-1 overflow-x-auto rounded-2xl p-1">
+          {/* HP: semua tab terlihat (3 kolom), tidak ada yang tersembunyi di luar layar. */}
+          <nav className="glass grid w-full grid-cols-3 gap-1 rounded-2xl p-1 sm:flex sm:overflow-x-auto">
             {TABS.filter((t) => tabTampil(t, state)).map((t) => (
               <button
                 key={t.key}
                 onClick={() => setTab(t.key)}
                 aria-current={tab === t.key ? "page" : undefined}
-                className={`flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition ${
+                className={`min-h-11 flex-1 rounded-xl px-2 py-2 text-xs font-medium transition sm:whitespace-nowrap sm:px-3 sm:text-sm ${
                   tab === t.key
                     ? "bg-gradient-to-r from-primary to-primary-2 text-on-primary shadow-lg shadow-primary/25"
                     : "text-muted hover:bg-surface-2 hover:text-fg"
