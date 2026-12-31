@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/fetcher";
-import { IconAlert, IconCheck, IconCopy, IconPlus, IconQr, IconTrash } from "@/components/ui/icons";
+import { IconAlert, IconCheck, IconCopy, IconPlus, IconQr, IconSearch, IconTrash } from "@/components/ui/icons";
 
 type Lokasi = { id: number; nama: string; lat: number; lng: number; radiusM: number; wajibQr: boolean; layarToken: string; aktif: boolean };
 type Karyawan = { id: number; nama: string; jabatan: string | null; aktif: boolean; pic: boolean; freelance: boolean; hpTerkunciSejak: string | null; punyaPin: boolean; token: string | null };
@@ -237,6 +237,12 @@ function KaryawanKartu({ karyawan, aktifCount, kirim, adaLokasi }: {
   kirim: (u: string, m: string, b?: unknown, s?: string) => Promise<void>;
 }) {
   const asal = typeof window !== "undefined" ? window.location.origin : "";
+  const [cari, setCari] = useState("");
+  const [saring, setSaring] = useState<"semua" | "aktif" | "belum">("semua");
+  const kata = cari.trim().toLowerCase();
+  const cocok = karyawan.filter((k) => k.nama.toLowerCase().includes(kata));
+  const aktif = saring === "belum" ? [] : cocok.filter((k) => k.aktif);
+  const belum = saring === "aktif" ? [] : cocok.filter((k) => !k.aktif);
   return (
     <section className="glass rounded-2xl p-5">
       <h2 className="mb-1 text-lg font-semibold text-fg">Karyawan <span className="text-sm font-normal text-subtle">({aktifCount} memakai absen HP)</span></h2>
@@ -251,45 +257,90 @@ function KaryawanKartu({ karyawan, aktifCount, kirim, adaLokasi }: {
           <IconAlert /> Tambahkan minimal satu lokasi absen dulu — tanpa itu semua absen HP ditolak.
         </p>
       )}
-      <ul className="divide-y divide-border">
-        {karyawan.map((k) => (
-          <li key={k.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
-            <label className="flex min-w-48 flex-1 items-center gap-2">
-              <input type="checkbox" className="accent-[color:var(--primary)]" checked={k.aktif}
-                onChange={(e) => kirim(`/api/absen-hp/karyawan/${k.id}`, "PATCH", { aktif: e.target.checked })} />
-              <span className="font-medium text-fg">{k.nama}</span>
-              {k.jabatan && <span className="text-xs text-subtle">{k.jabatan}</span>}
-              {k.freelance && <span className="badge" style={soft("var(--warning)", 18)}>Freelance</span>}
-            </label>
-            {k.aktif && (
-              <>
-                <label className="flex items-center gap-1.5 text-xs text-muted" title="Boleh mengabsenkan anggota tim dari HP-nya">
-                  <input type="checkbox" className="accent-[color:var(--primary)]" checked={k.pic}
-                    onChange={(e) => kirim(`/api/absen-hp/karyawan/${k.id}`, "PATCH", { pic: e.target.checked },
-                      e.target.checked ? `${k.nama} sekarang PIC: tombol "Absen tim" muncul di halaman absennya.` : `${k.nama} bukan PIC lagi.`)} />
-                  PIC (boleh absenkan tim)
-                </label>
-                <span className="text-xs text-subtle">
-                  {k.hpTerkunciSejak ? `HP terkunci sejak ${new Date(k.hpTerkunciSejak).toLocaleDateString("id-ID")}` : "HP belum terkunci"}
-                  {" · "}
-                  {k.punyaPin ? "PIN sudah dibuat" : "PIN belum dibuat"}
-                </span>
-                {k.token && (
-                  <button className="btn-ghost h-8 px-2.5 text-xs" onClick={() => navigator.clipboard?.writeText(`${asal}/absen/${k.token}`)}>
-                    <IconCopy className="text-[14px]" /> Salin tautan absen
-                  </button>
-                )}
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative sm:w-64">
+          <IconSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[15px] text-subtle" aria-hidden />
+          <input type="search" className="input h-11 w-full text-base sm:h-9 sm:text-sm" style={{ paddingLeft: "2.25rem" }} placeholder="Cari nama…" aria-label="Cari nama karyawan"
+            value={cari} onChange={(e) => setCari(e.target.value)} />
+        </div>
+        <div role="group" aria-label="Saring karyawan" className="flex gap-1 rounded-xl border border-border p-1">
+          {([["semua", "Semua", karyawan.length], ["aktif", "Aktif", aktifCount], ["belum", "Belum aktif", karyawan.length - aktifCount]] as const).map(([kunci, label, jumlah]) => (
+            <button key={kunci} type="button" onClick={() => setSaring(kunci)} aria-pressed={saring === kunci}
+              className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition sm:min-h-7 ${saring === kunci ? "bg-primary text-on-primary" : "text-muted hover:bg-surface-2 hover:text-fg"}`}>
+              {label} <span className="tabular-nums opacity-80">{jumlah}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {karyawan.length > 0 && aktif.length + belum.length === 0 && (
+        <p className="py-6 text-center text-sm text-subtle">{kata ? `Tidak ada nama yang cocok dengan "${cari.trim()}".` : "Tidak ada karyawan pada saringan ini."}</p>
+      )}
+
+      {aktif.length > 0 && (
+        <ul className="divide-y divide-border rounded-xl border border-border">
+          {aktif.map((k) => (
+            <li key={k.id} className="flex flex-wrap items-center gap-x-3 px-3 py-1 text-sm">
+              <label className="flex min-h-11 min-w-0 basis-full items-center gap-2 sm:basis-48 sm:flex-1 lg:min-h-9">
+                <input type="checkbox" className="h-4 w-4 shrink-0 accent-[color:var(--primary)]" checked={k.aktif}
+                  onChange={(e) => kirim(`/api/absen-hp/karyawan/${k.id}`, "PATCH", { aktif: e.target.checked })} />
+                <span className="truncate font-medium text-fg">{k.nama}</span>
+                {k.jabatan && <span className="truncate text-xs text-subtle">{k.jabatan}</span>}
+                {k.freelance && <span className="badge" style={soft("var(--warning)", 18)}>Freelance</span>}
+              </label>
+              <label className="flex min-h-11 items-center gap-1.5 text-xs text-muted lg:min-h-9" title="PIC: boleh mengabsenkan anggota tim dari HP-nya">
+                <input type="checkbox" className="h-4 w-4 accent-[color:var(--primary)]" checked={k.pic} aria-label={`PIC (boleh absenkan tim): ${k.nama}`}
+                  onChange={(e) => kirim(`/api/absen-hp/karyawan/${k.id}`, "PATCH", { pic: e.target.checked },
+                    e.target.checked ? `${k.nama} sekarang PIC: tombol "Absen tim" muncul di halaman absennya.` : `${k.nama} bukan PIC lagi.`)} />
+                PIC
+              </label>
+              <span className="badge sm:w-24 sm:justify-center" style={soft(k.hpTerkunciSejak ? "var(--success)" : "var(--fg-subtle)", 16)}
+                title={k.hpTerkunciSejak ? `HP terkunci sejak ${new Date(k.hpTerkunciSejak).toLocaleDateString("id-ID")}` : "HP belum terkunci"}>
+                {k.hpTerkunciSejak ? "HP terkunci" : "HP belum"}
+              </span>
+              <span className="badge sm:w-20 sm:justify-center" style={soft(k.punyaPin ? "var(--success)" : "var(--fg-subtle)", 16)}
+                title={k.punyaPin ? "PIN sudah dibuat" : "PIN belum dibuat"}>
+                {k.punyaPin ? "PIN ada" : "PIN belum"}
+              </span>
+              <span className="ml-auto flex items-center justify-end gap-1 sm:w-32">
                 {k.hpTerkunciSejak && (
-                  <button className="btn-ghost h-8 px-2.5 text-xs"
+                  <button className="btn-ghost h-11 px-2.5 text-xs lg:h-8"
                     onClick={() => confirm(`Lepas kunci HP ${k.nama}? HP berikutnya yang dipakai absen akan terkunci untuknya.`) && kirim(`/api/absen-hp/karyawan/${k.id}`, "PATCH", { lepasHp: true }, "Kunci HP dilepas.")}>
                     Lepas HP
                   </button>
                 )}
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
+                {k.token && (
+                  <button className="btn-ghost h-11 w-11 shrink-0 justify-center p-0 lg:h-8 lg:w-8" aria-label={`Salin tautan absen ${k.nama}`} title="Salin tautan absen"
+                    onClick={() => navigator.clipboard?.writeText(`${asal}/absen/${k.token}`)}>
+                    <IconCopy className="text-[15px]" aria-hidden />
+                  </button>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {belum.length > 0 && (
+        <>
+          <h3 className="mb-1.5 mt-4 text-xs font-semibold text-muted">Belum aktif ({belum.length}) — centang untuk menyalakan</h3>
+          <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            {belum.map((k) => (
+              <li key={k.id} className="min-w-0">
+                <label className="flex h-full min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border px-2.5 py-1 text-sm transition hover:bg-surface-2 lg:min-h-9">
+                  <input type="checkbox" className="h-4 w-4 shrink-0 accent-[color:var(--primary)]" checked={k.aktif}
+                    onChange={(e) => kirim(`/api/absen-hp/karyawan/${k.id}`, "PATCH", { aktif: e.target.checked })} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-fg" title={k.nama}>{k.nama}</span>
+                    {k.jabatan && <span className="block truncate text-xs text-subtle">{k.jabatan}</span>}
+                  </span>
+                  {k.freelance && <span className="badge shrink-0" style={soft("var(--warning)", 18)}>Freelance</span>}
+                </label>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }
