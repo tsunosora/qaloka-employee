@@ -12,6 +12,7 @@ import {
 import { getAllSettings } from "@/lib/settings";
 import { gabungMenitStruk, menitLemburDisetujuiPerTanggal } from "@/lib/services/lembur/struk";
 import type { ReceiptPeriod } from "./period";
+import { mesinPerKaryawan } from "./receipt-mesin";
 
 async function loadConfig(prisma: PrismaClient): Promise<{
   rates: ReturnType<typeof resolveReceiptRates>;
@@ -91,15 +92,19 @@ export async function buildEmployeeReceipt(
 export async function buildAllReceipts(
   prisma: PrismaClient,
   period: ReceiptPeriod,
-  departmentId?: number | null
+  departmentId?: number | null,
+  /** Saring ke yang absen di mesin ini / "hp" pada periode itu. Kosong = semua. */
+  mesin?: string
 ): Promise<ReceiptData[]> {
   const employees = await prisma.employee.findMany({
     where: { deletedAt: null, isActive: true, ...(departmentId ? { departmentId } : {}) },
     orderBy: { fullName: "asc" },
     select: { id: true },
   });
+  const tempat = mesin ? await mesinPerKaryawan(prisma, period) : null;
   const out: ReceiptData[] = [];
   for (const e of employees) {
+    if (tempat && !tempat.get(e.id)?.has(mesin!)) continue;
     const r = await buildEmployeeReceipt(prisma, e.id, period);
     if (r) out.push(r);
   }

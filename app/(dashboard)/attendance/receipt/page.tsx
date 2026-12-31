@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { IconDownload, IconPencil, IconCheck } from "@/components/ui/icons";
 import { weekPeriod, customPeriod } from "@/lib/services/attendance/period";
 import { formatHoursMinutes } from "@/lib/services/attendance/receipt";
+import { ABSEN_HP } from "../report/mesin-filter";
 
 type ReceiptDayRow = {
   date: string;
@@ -68,6 +69,8 @@ type SummaryRow = {
   employeeCode: string;
   department: string | null;
   totals: ReceiptData["totals"];
+  /** Tempat absen pada periode ini: id mesin dan/atau "hp". */
+  mesin: string[];
 };
 type Ref = { id: number; name?: string; fullName?: string };
 
@@ -90,6 +93,8 @@ export default function AttendanceReceiptPage() {
   const [customEnd, setCustomEnd] = useState(TODAY_ISO); // rentang bebas: tanggal akhir
   const [employeeId, setEmployeeId] = useState("");
   const [departmentId, setDepartmentId] = useState("");
+  const [mesin, setMesin] = useState(""); // "" = semua
+  const [daftarMesin, setDaftarMesin] = useState<Ref[]>([]);
   const [employees, setEmployees] = useState<Ref[]>([]);
   const [departments, setDepartments] = useState<Ref[]>([]);
   const [data, setData] = useState<ReceiptData | null>(null);
@@ -99,6 +104,7 @@ export default function AttendanceReceiptPage() {
 
   useEffect(() => {
     api<Ref[]>("/api/departments").then(setDepartments).catch(() => {});
+    api<Ref[]>("/api/machines").then(setDaftarMesin).catch(() => {});
     api<Ref[]>("/api/assessments/employees").then(setEmployees).catch(() => {});
   }, []);
 
@@ -157,10 +163,13 @@ export default function AttendanceReceiptPage() {
   async function downloadExport(kind: "pdf" | "excel") {
     const q = new URLSearchParams(periodPairs());
     if (employeeId) q.set("employee_id", employeeId);
-    else if (departmentId) q.set("department_id", departmentId);
+    else {
+      if (departmentId) q.set("department_id", departmentId);
+      if (mesin) q.set("mesin", mesin);
+    }
     const ep = kind === "pdf" ? "export-pdf" : "export-excel";
     const ext = kind === "pdf" ? "pdf" : "xlsx";
-    const scope = employeeId ? `struk-${employeeId}` : "struk-massal";
+    const scope = employeeId ? `struk-${employeeId}` : mesin ? `struk-massal-${namaMesin(mesin).replace(/[^\w-]+/g, "-")}` : "struk-massal";
     setExporting(kind);
     setExportMsg("");
     try {
@@ -229,7 +238,16 @@ export default function AttendanceReceiptPage() {
     }
   }
 
-  const scopeLabel = employeeId ? "" : " (massal)";
+  const namaMesin = (k: string) => (k === ABSEN_HP ? "Absen HP" : daftarMesin.find((m) => String(m.id) === k)?.name ?? "Mesin");
+  const jumlahDi = (k: string) => (summary ?? []).filter((s) => s.mesin.includes(k)).length;
+  const tampil = mesin ? (summary ?? []).filter((s) => s.mesin.includes(mesin)) : (summary ?? []);
+  const pilihan = [
+    { value: "", label: "Semua", count: summary?.length ?? 0 },
+    ...daftarMesin.map((m) => ({ value: String(m.id), label: m.name ?? "Mesin", count: jumlahDi(String(m.id)) })),
+    ...(jumlahDi(ABSEN_HP) > 0 || mesin === ABSEN_HP ? [{ value: ABSEN_HP, label: "Absen HP", count: jumlahDi(ABSEN_HP) }] : []),
+  ];
+
+  const scopeLabel = employeeId ? "" : mesin ? ` (${namaMesin(mesin)})` : " (massal)";
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -356,19 +374,39 @@ export default function AttendanceReceiptPage() {
         </label>
       </div>
 
+      {!employeeId && pilihan.length > 1 && (
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Filter mesin">
+          {pilihan.map((t) => (
+            <button key={t.value || "semua"} type="button" role="tab" aria-selected={mesin === t.value} onClick={() => setMesin(t.value)}
+              className={`inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-sm transition sm:h-9 sm:px-3 ${
+                mesin === t.value ? "border-primary bg-surface-2 font-semibold text-fg" : "border-border-strong text-muted hover:bg-surface-2"
+              }`}>
+              {t.label}
+              <span className="tabular text-xs text-subtle">{t.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {!employeeId ? (
         summaryLoading ? (
           <div className="glass rounded-2xl p-10 text-center text-subtle">Memuat daftar karyawan…</div>
-        ) : !summary || summary.length === 0 ? (
+        ) : tampil.length === 0 ? (
           <div className="glass rounded-2xl p-10 text-center text-sm text-subtle">
             Tidak ada karyawan untuk periode/filter ini.
           </div>
         ) : (
           <div className="space-y-2">
             <p className="text-sm text-muted">
-              Pratinjau {summary.length} karyawan — klik <strong className="text-fg">Lihat</strong> untuk
+              Pratinjau {tampil.length} karyawan — klik <strong className="text-fg">Lihat</strong> untuk
               detail &amp; edit jam, atau <strong className="text-fg">export massal</strong> di atas.
             </p>
+            {mesin && (
+              <p className="text-xs text-subtle">
+                Menampilkan yang pernah absen di {namaMesin(mesin)} pada periode ini. Jumlahnya tetap struk penuh orang itu,
+                jadi yang absen di dua tempat muncul di keduanya — jangan dijumlahkan antar saringan.
+              </p>
+            )}
             <div className="glass overflow-hidden rounded-2xl">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -383,11 +421,12 @@ export default function AttendanceReceiptPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {summary.map((s) => (
+                    {tampil.map((s) => (
                       <tr key={s.employeeId} className="border-t border-border transition hover:bg-surface">
                         <td className="px-4 py-3">
                           <div className="font-medium text-fg">{s.employeeName}</div>
                           <div className="text-xs text-subtle">{s.department ?? s.employeeCode}</div>
+                          {s.mesin.length > 0 && <div className="text-xs text-muted">{s.mesin.map(namaMesin).join(", ")}</div>}
                         </td>
                         <td className="px-4 py-3 text-right tabular text-muted">{s.totals.lsCount || "—"}</td>
                         <td className="px-4 py-3 text-right tabular text-muted">{s.totals.lcHours || "—"}</td>
@@ -406,18 +445,18 @@ export default function AttendanceReceiptPage() {
                   </tbody>
                   <tfoot>
                     <tr className="border-t border-border-strong">
-                      <td className="px-4 py-3 font-semibold text-fg">Total ({summary.length})</td>
+                      <td className="px-4 py-3 font-semibold text-fg">Total ({tampil.length})</td>
                       <td className="px-4 py-3 text-right tabular text-muted">
-                        {summary.reduce((a, s) => a + s.totals.lsCount, 0)}
+                        {tampil.reduce((a, s) => a + s.totals.lsCount, 0)}
                       </td>
                       <td className="px-4 py-3 text-right tabular text-muted">
-                        {Math.round(summary.reduce((a, s) => a + s.totals.lcHours, 0) * 100) / 100}
+                        {Math.round(tampil.reduce((a, s) => a + s.totals.lcHours, 0) * 100) / 100}
                       </td>
                       <td className="px-4 py-3 text-right tabular text-muted">
-                        {summary.reduce((a, s) => a + s.totals.llCount, 0)}
+                        {tampil.reduce((a, s) => a + s.totals.llCount, 0)}
                       </td>
                       <td className="px-4 py-3 text-right tabular font-bold text-primary">
-                        {rp(summary.reduce((a, s) => a + s.totals.grandTotal, 0))}
+                        {rp(tampil.reduce((a, s) => a + s.totals.grandTotal, 0))}
                       </td>
                       <td />
                     </tr>

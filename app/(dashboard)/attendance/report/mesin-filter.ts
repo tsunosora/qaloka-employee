@@ -1,5 +1,13 @@
 /** Pemilih mesin untuk absensi & rekap: "" = semua, "none" = tanpa mesin, selain itu id mesin. */
 export const TANPA_MESIN = "none";
+/** Absen lewat HP (sendiri = "hp", dicatat PIC = "tim"): tanpa mesin, tapi datanya membedakan. */
+export const ABSEN_HP = "hp";
+
+/** Kunci pilihan satu scan: id mesin, ABSEN_HP, atau null (manual/impor/izin). */
+export function kunciMesinScan(s: { machineId: number | null; machineName: string | null }): string | null {
+  if (s.machineId != null) return String(s.machineId);
+  return s.machineName === "hp" || s.machineName === "tim" ? ABSEN_HP : null;
+}
 
 export type MesinRef = { id: number; name: string };
 export type TabMesin = { value: string; label: string; count: number };
