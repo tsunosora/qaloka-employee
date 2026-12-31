@@ -44,6 +44,7 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
   const [langkah, setLangkah] = useState<"diam" | "konfirmasi" | "lokasi" | "foto" | "kamera" | "kirim" | "qr" | "luar">("diam");
   const [alasan, setAlasan] = useState("");
   const [tempat, setTempat] = useState("");
+  const [keterangan, setKeterangan] = useState("");
   // Posisi HP untuk peta saja; yang dikirim saat absen tetap dibaca baru sesudah foto.
   const [posisi, setPosisi] = useState<{ lat: number; lng: number; akurasiM: number } | null>(null);
   const [gpsGagal, setGpsGagal] = useState<"" | "ditolak" | "gagal">("");
@@ -142,6 +143,7 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
     fd.set("lng", String(t.pos.coords.longitude));
     fd.set("akurasi", String(t.pos.coords.accuracy));
     fd.set("perangkat", idPerangkat());
+    fd.set("keterangan", keterangan);
     if (qr) fd.set("qr", qr);
     if (luar) {
       fd.set("luar", "1");
@@ -163,6 +165,7 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
         tertunda.current = null;
         setAlasan("");
         setTempat("");
+        setKeterangan("");
         setLangkah("diam");
         setPesan({
           ok: true,
@@ -172,6 +175,7 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
         await muat();
       } else if (d.ok) {
         tertunda.current = null;
+        setKeterangan("");
         setLangkah("diam");
         setPesan({
           ok: true,
@@ -263,11 +267,17 @@ export default function AbsenPage({ params }: { params: Promise<{ token: string 
             </p>
           ) : (
             <>
-              <p className="mt-3 text-base font-semibold text-fg">{hari.teks}</p>
+              <p className="mt-3 text-lg font-semibold text-fg">{hari.teks}</p>
+              <label className="mt-3 block text-left">
+                <span className="text-lg font-semibold text-fg">Keterangan (kerja apa hari ini)</span>
+                <span className="block text-sm text-muted">Boleh dikosongkan.</span>
+                <textarea className="input mt-1.5 w-full text-lg" rows={3} maxLength={500} placeholder="mis. pasang kanopi"
+                  value={keterangan} disabled={sibuk} onChange={(e) => setKeterangan(e.target.value)} />
+              </label>
               <button
                 onClick={mulai}
                 disabled={sibuk}
-                className="btn-primary mt-3 h-20 w-full text-xl font-bold disabled:opacity-60"
+                className="btn-primary mt-3 h-20 w-full text-2xl font-bold disabled:opacity-60"
               >
                 {langkah === "lokasi" ? "Membaca lokasi…" : langkah === "foto" ? "Ambil foto wajah…" : langkah === "kirim" ? "Mengirim…" : hari.tombol}
               </button>

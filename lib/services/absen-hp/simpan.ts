@@ -62,6 +62,7 @@ export async function catatAbsenHp(a: {
   akurasiM: number;
   fotoPath: string;
   ip: string | null;
+  keterangan?: string | null;
 }): Promise<{ attendanceId: number; scanType: string | null; waktu: Date }> {
   const waktu = new Date();
   const k = a.keputusan;
@@ -88,6 +89,7 @@ export async function catatAbsenHp(a: {
         perangkat: k.sidik,
         qr: k.qr,
         ip: a.ip,
+        keterangan: a.keterangan,
       },
     });
     if (k.kunciPerangkat) {
@@ -118,6 +120,7 @@ export async function catatPengajuanLuar(a: {
   akurasiM: number;
   fotoPath: string;
   ip: string | null;
+  keterangan?: string | null;
 }): Promise<{ id: number; waktu: Date }> {
   const k = a.keputusan;
   return prisma.$transaction(async (tx) => {
@@ -136,6 +139,7 @@ export async function catatPengajuanLuar(a: {
         ip: a.ip,
         status: "menunggu",
         alasan: gabungAlasan(k.tempat, k.alasan),
+        keterangan: a.keterangan,
       },
     });
     if (k.kunciPerangkat) {

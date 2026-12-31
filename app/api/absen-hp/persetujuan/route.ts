@@ -22,7 +22,7 @@ export const GET = route(async (req) => {
       take: 300,
       select: {
         id: true, createdAt: true, lat: true, lng: true, akurasiM: true, jarakM: true, status: true,
-        alasan: true, catatanKeputusan: true, decidedAt: true, attendanceId: true,
+        alasan: true, keterangan: true, catatanKeputusan: true, decidedAt: true, attendanceId: true,
         employee: { select: { id: true, fullName: true, employeeCode: true } },
         lokasi: { select: { nama: true, radiusM: true, lat: true, lng: true } },
         decidedBy: { select: { name: true } },
@@ -51,6 +51,7 @@ export const GET = route(async (req) => {
       status: d.status,
       ...pecahAlasan(d.alasan),
       catatan: d.catatanKeputusan,
+      keterangan: d.keterangan,
       diputusPada: d.decidedAt,
       diputusOleh: d.decidedBy?.name ?? null,
       tercatat: d.attendanceId !== null,

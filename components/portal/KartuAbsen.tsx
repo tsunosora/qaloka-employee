@@ -22,14 +22,14 @@ export function KartuAbsen({ token }: { token: string }) {
   return (
     <section className="glass-2 rounded-3xl p-4 text-center shadow-xl">
       <JamSekarang />
-      <p className="mt-2 text-base font-semibold text-fg" aria-live="polite">
+      <p className="mt-2 text-lg font-semibold text-fg" aria-live="polite">
         {status?.teks ?? "Absen hari ini"}
       </p>
-      <a href={`/absen/${token}`} className="btn-primary mt-3 flex h-20 w-full items-center justify-center gap-2 text-xl font-bold">
+      <a href={`/absen/${token}`} className="btn-primary mt-3 flex h-24 w-full items-center justify-center gap-2 text-2xl font-bold">
         <IconAttendance className="text-[26px]" aria-hidden />
         {status?.tombol ?? "Absen Masuk / Pulang"}
       </a>
-      <p className="mt-2 text-sm text-muted">Tekan tombol, lalu foto wajah Anda.</p>
+      <p className="mt-2 text-base text-muted">Tekan tombol, lalu foto wajah Anda.</p>
     </section>
   );
 }

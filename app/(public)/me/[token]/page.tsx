@@ -52,6 +52,7 @@ export default function EmployeePortalPage({ params }: { params: Promise<{ token
   const [data, setData] = useState<Overview | null>(null);
   const [loadError, setLoadError] = useState("");
   const [showPinForm, setShowPinForm] = useState(false);
+  const [menuBuka, setMenuBuka] = useState(false);
   const loadState = useCallback(async () => {
     try {
       const s = await api<PortalState>(`/api/public/portal/${token}?v=1${ownerQuery}`);
@@ -130,6 +131,11 @@ export default function EmployeePortalPage({ params }: { params: Promise<{ token
   }
 
   const monthValue = `${year}-${String(month).padStart(2, "0")}`;
+  // Yang absen lewat HP cukup melihat tombol absen; sisanya di balik "Menu lainnya". Anak magang dan
+  // pembimbing tetap langsung terbuka karena halaman ini dipakai untuk tugas harian mereka.
+  const bisaAbsen = !!state.absenHp && !state.asManager;
+  const ringkas = bisaAbsen && !state.magang && !state.pembimbing;
+  const tampilMenu = !ringkas || menuBuka;
 
   return (
     <main className="ambient relative min-h-screen bg-bg">
@@ -148,7 +154,7 @@ export default function EmployeePortalPage({ params }: { params: Promise<{ token
                 : [state.employee.position, state.employee.department].filter(Boolean).join(" · ") || "Karyawan"}
             </p>
           </div>
-          {!state.asManager && (
+          {!state.asManager && tampilMenu && (
             <>
               <button
                 onClick={() => setShowPinForm((v) => !v)}
@@ -166,7 +172,14 @@ export default function EmployeePortalPage({ params }: { params: Promise<{ token
 
         {/* Absen lewat HP (add-on): halaman absennya terpisah (/absen/<token>) tapi memakai sesi PIN
             yang sama, jadi tidak perlu PIN ulang. Mode owner tidak bisa mengabsenkan → tidak tampil. */}
-        {state.absenHp && !state.asManager && <KartuAbsen token={token} />}
+        {bisaAbsen && <KartuAbsen token={token} />}
+
+        {ringkas && (
+          <button type="button" onClick={() => { setMenuBuka((v) => !v); setShowPinForm(false); }} aria-expanded={menuBuka}
+            className="btn-ghost h-16 w-full justify-center text-xl font-semibold">
+            {menuBuka ? "Tutup menu" : "Menu lainnya"}
+          </button>
+        )}
 
         {state.asManager && (
           <div
@@ -185,97 +198,101 @@ export default function EmployeePortalPage({ params }: { params: Promise<{ token
 
         {showPinForm && <ChangePinForm token={token} onDone={() => setShowPinForm(false)} />}
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* HP: semua tab terlihat (3 kolom), tidak ada yang tersembunyi di luar layar. */}
-          <nav className="glass grid w-full grid-cols-3 gap-1 rounded-2xl p-1 sm:flex sm:overflow-x-auto">
-            {TABS.filter((t) => tabTampil(t, state)).map((t) => (
-              <button
-                key={t.key}
-                onClick={() => setTab(t.key)}
-                aria-current={tab === t.key ? "page" : undefined}
-                className={`min-h-11 flex-1 rounded-xl px-2 py-2 text-xs font-medium transition sm:whitespace-nowrap sm:px-3 sm:text-sm ${
-                  tab === t.key
-                    ? "bg-gradient-to-r from-primary to-primary-2 text-on-primary shadow-lg shadow-primary/25"
-                    : "text-muted hover:bg-surface-2 hover:text-fg"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </nav>
-
-          {TABS.find((t) => t.key === tab)?.bulanan && (
-            <div className="glass ml-auto flex items-center gap-1 rounded-2xl p-1">
-              <button
-                onClick={() => shiftMonth(-1)}
-                className="grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-fg"
-                aria-label="Bulan sebelumnya"
-              >
-                <IconChevronLeft className="text-[16px]" />
-              </button>
-              <input
-                type="month"
-                className="input h-8 w-[9.5rem] border-0 bg-transparent text-xs"
-                value={monthValue}
-                onChange={(e) => {
-                  const [y, m] = e.target.value.split("-").map(Number);
-                  if (y && m) setPeriod({ year: y, month: m });
-                }}
-              />
-              <button
-                onClick={() => shiftMonth(1)}
-                className="grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-fg"
-                aria-label="Bulan berikutnya"
-              >
-                <IconChevronRight className="text-[16px]" />
-              </button>
-            </div>
-          )}
-        </div>
-
-        {tab === "magang" && state.magang ? (
-          <MagangPanel token={token} ownerQuery={ownerQuery} />
-        ) : tab === "bimbingan" && state.pembimbing ? (
-          <BimbinganPanel token={token} ownerQuery={ownerQuery} />
-        ) : tab === "leave" ? (
-          <LeavePanel token={token} ownerQuery={ownerQuery} />
-        ) : tab === "lembur" ? (
-          <LemburPanel token={token} ownerQuery={ownerQuery} />
-        ) : tab === "kunjungan" ? (
-          <KunjunganPanel token={token} ownerQuery={ownerQuery} />
-        ) : tab === "reimbursement" ? (
-          <ReimbursementPanel token={token} ownerQuery={ownerQuery} />
-        ) : tab === "timesheet" ? (
-          <TimesheetPanel token={token} ownerQuery={ownerQuery} />
-        ) : tab === "points" ? (
-          <PointsPanel token={token} year={year} month={month} ownerQuery={ownerQuery} />
-        ) : loadError ? (
-          <div
-            className="flex items-center gap-2 rounded-2xl px-4 py-3 text-sm text-danger"
-            style={soft("var(--danger)")}
-          >
-            <IconAlert className="text-[16px] shrink-0" /> {loadError}
-          </div>
-        ) : !data ? (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="glass h-24 animate-pulse rounded-2xl" />
+        {tampilMenu && (
+          <>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* HP: semua tab terlihat (3 kolom), tidak ada yang tersembunyi di luar layar. */}
+            <nav className="glass grid w-full grid-cols-3 gap-1 rounded-2xl p-1 sm:flex sm:overflow-x-auto">
+              {TABS.filter((t) => tabTampil(t, state)).map((t) => (
+                <button
+                  key={t.key}
+                  onClick={() => setTab(t.key)}
+                  aria-current={tab === t.key ? "page" : undefined}
+                  className={`min-h-11 flex-1 rounded-xl px-2 py-2 text-xs font-medium transition sm:whitespace-nowrap sm:px-3 sm:text-sm ${
+                    tab === t.key
+                      ? "bg-gradient-to-r from-primary to-primary-2 text-on-primary shadow-lg shadow-primary/25"
+                      : "text-muted hover:bg-surface-2 hover:text-fg"
+                  }`}
+                >
+                  {t.label}
+                </button>
               ))}
-            </div>
-            <div className="glass h-64 animate-pulse rounded-2xl" />
-          </div>
-        ) : tab === "overview" ? (
-          <OverviewPanel data={data} />
-        ) : tab === "attendance" ? (
-          <AttendancePanel data={data} />
-        ) : (
-          <AssessmentPanel data={data} />
-        )}
+            </nav>
 
-        <p className="pb-2 text-center text-xs text-subtle">
-          Qaloka Employee · halaman pribadi. Jangan bagikan tautan &amp; PIN ini.
-        </p>
+            {TABS.find((t) => t.key === tab)?.bulanan && (
+              <div className="glass ml-auto flex items-center gap-1 rounded-2xl p-1">
+                <button
+                  onClick={() => shiftMonth(-1)}
+                  className="grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-fg"
+                  aria-label="Bulan sebelumnya"
+                >
+                  <IconChevronLeft className="text-[16px]" />
+                </button>
+                <input
+                  type="month"
+                  className="input h-8 w-[9.5rem] border-0 bg-transparent text-xs"
+                  value={monthValue}
+                  onChange={(e) => {
+                    const [y, m] = e.target.value.split("-").map(Number);
+                    if (y && m) setPeriod({ year: y, month: m });
+                  }}
+                />
+                <button
+                  onClick={() => shiftMonth(1)}
+                  className="grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-fg"
+                  aria-label="Bulan berikutnya"
+                >
+                  <IconChevronRight className="text-[16px]" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {tab === "magang" && state.magang ? (
+            <MagangPanel token={token} ownerQuery={ownerQuery} />
+          ) : tab === "bimbingan" && state.pembimbing ? (
+            <BimbinganPanel token={token} ownerQuery={ownerQuery} />
+          ) : tab === "leave" ? (
+            <LeavePanel token={token} ownerQuery={ownerQuery} />
+          ) : tab === "lembur" ? (
+            <LemburPanel token={token} ownerQuery={ownerQuery} />
+          ) : tab === "kunjungan" ? (
+            <KunjunganPanel token={token} ownerQuery={ownerQuery} />
+          ) : tab === "reimbursement" ? (
+            <ReimbursementPanel token={token} ownerQuery={ownerQuery} />
+          ) : tab === "timesheet" ? (
+            <TimesheetPanel token={token} ownerQuery={ownerQuery} />
+          ) : tab === "points" ? (
+            <PointsPanel token={token} year={year} month={month} ownerQuery={ownerQuery} />
+          ) : loadError ? (
+            <div
+              className="flex items-center gap-2 rounded-2xl px-4 py-3 text-sm text-danger"
+              style={soft("var(--danger)")}
+            >
+              <IconAlert className="text-[16px] shrink-0" /> {loadError}
+            </div>
+          ) : !data ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="glass h-24 animate-pulse rounded-2xl" />
+                ))}
+              </div>
+              <div className="glass h-64 animate-pulse rounded-2xl" />
+            </div>
+          ) : tab === "overview" ? (
+            <OverviewPanel data={data} />
+          ) : tab === "attendance" ? (
+            <AttendancePanel data={data} />
+          ) : (
+            <AssessmentPanel data={data} />
+          )}
+
+          <p className="pb-2 text-center text-xs text-subtle">
+            Qaloka Employee · halaman pribadi. Jangan bagikan tautan &amp; PIN ini.
+          </p>
+          </>
+        )}
       </div>
     </main>
   );

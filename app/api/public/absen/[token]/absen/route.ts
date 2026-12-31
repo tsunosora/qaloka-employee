@@ -12,7 +12,7 @@ type Ctx = { params: Promise<{ token: string }> };
 const angka = (v: FormDataEntryValue | null) => (v === null || v === "" ? NaN : Number(v));
 
 /**
- * PUBLIK (sesi PIN karyawan) — absen dari HP. Multipart: foto, lat, lng, akurasi, perangkat, qr.
+ * PUBLIK (sesi PIN karyawan) — absen dari HP. Multipart: foto, lat, lng, akurasi, perangkat, qr, keterangan (opsional).
  * Dengan `luar=1` + `tempat` + `alasan`: PENGAJUAN absen di luar lokasi (menunggu persetujuan owner).
  * Satu jalur, bukan jalur baru, supaya ikut pengecualian mode hanya-baca absen HP
  * (lib/lisensi/aturan-jalur.ts) — data kehadiran tidak boleh hilang karena telat bayar.
@@ -103,9 +103,10 @@ export const POST = route<Ctx>(async (req, ctx) => {
     return json({ ok: false, kode: "bukan_gambar", alasan: "Berkas foto tidak dikenali. Ambil ulang fotonya." }, { status: 422 });
   }
   const ip = kontakDari(req.headers).ip;
+  const keterangan = String(form.get("keterangan") ?? "").trim().slice(0, 500) || null;
 
   if (keputusanLuar?.ok) {
-    const p = await catatPengajuanLuar({ employeeId: employee.id, keputusan: keputusanLuar, lat, lng, akurasiM, fotoPath, ip });
+    const p = await catatPengajuanLuar({ employeeId: employee.id, keputusan: keputusanLuar, lat, lng, akurasiM, fotoPath, ip, keterangan });
     const jarak = keputusanLuar.jarakM === null ? "belum ada lokasi absen" : `${keputusanLuar.jarakM} m dari ${keputusanLuar.lokasi?.nama}`;
     await notifyManagers("absen_luar", {
       title: "Absen di luar lokasi menunggu persetujuan",
@@ -125,7 +126,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
   }
 
   const k = keputusan as Extract<NonNullable<typeof keputusan>, { ok: true }>;
-  const hasil = await catatAbsenHp({ employeeId: employee.id, keputusan: k, lat, lng, akurasiM, fotoPath, ip });
+  const hasil = await catatAbsenHp({ employeeId: employee.id, keputusan: k, lat, lng, akurasiM, fotoPath, ip, keterangan });
 
   return json({
     ok: true,

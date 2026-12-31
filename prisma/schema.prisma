@@ -247,6 +247,8 @@ model AbsenHpBukti {
   decidedById      Int?
   decidedAt        DateTime?
   catatanKeputusan String?   @db.Text
+  // Keterangan kerja hari itu, diisi karyawan saat absen (opsional).
+  keterangan       String?   @db.Text
   createdAt        DateTime  @default(now())
 
   employee  Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)

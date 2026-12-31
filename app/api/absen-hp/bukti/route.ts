@@ -16,7 +16,7 @@ export const GET = route(async (req) => {
     orderBy: { createdAt: "desc" },
     take: 300,
     select: {
-      id: true, createdAt: true, jarakM: true, akurasiM: true, qr: true, attendanceId: true, status: true, alasan: true,
+      id: true, createdAt: true, jarakM: true, akurasiM: true, qr: true, attendanceId: true, status: true, alasan: true, keterangan: true,
       employee: { select: { fullName: true } },
       lokasi: { select: { nama: true } },
     },
@@ -39,6 +39,7 @@ export const GET = route(async (req) => {
       status: d.status,
       luar: d.alasan !== null,
       alasan: d.alasan === null ? null : teksAlasan(d.alasan),
+      keterangan: d.keterangan,
       jenis: d.attendanceId ? jenisDari.get(d.attendanceId) ?? null : null,
       foto: `/api/absen-hp/foto/${d.id}`,
     })),

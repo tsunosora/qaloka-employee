@@ -8,7 +8,7 @@ type Lokasi = { id: number; nama: string; lat: number; lng: number; radiusM: num
 type Karyawan = { id: number; nama: string; jabatan: string | null; aktif: boolean; pic: boolean; freelance: boolean; hpTerkunciSejak: string | null; punyaPin: boolean; token: string | null };
 type Bukti = {
   id: number; waktu: string; nama: string; lokasi: string; jarakM: number | null; akurasiM: number; qr: boolean; jenis: string | null; foto: string;
-  status: "diterima" | "menunggu" | "ditolak"; luar: boolean; alasan: string | null;
+  status: "diterima" | "menunggu" | "ditolak"; luar: boolean; alasan: string | null; keterangan: string | null;
 };
 
 const STATUS_BUKTI: Record<string, { label: string; warna: string }> = {
@@ -113,6 +113,7 @@ export default function AbsenHpPage() {
                   <div className="truncate text-xs text-subtle">
                     {b.lokasi}{b.jarakM !== null ? ` · ${b.jarakM < 1000 ? `${b.jarakM} m` : `${(b.jarakM / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} km`}` : ""} (±{b.akurasiM} m){b.qr ? " · QR ✓" : ""}
                   </div>
+                  {b.keterangan && <div className="mt-1 whitespace-pre-line break-words text-xs text-fg">Kerja: {b.keterangan}</div>}
                   {b.luar && (
                     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                       <span className="badge" style={soft(STATUS_BUKTI[b.status]?.warna ?? "var(--success)", 18)}>

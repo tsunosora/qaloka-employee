@@ -21,6 +21,7 @@ type Row = {
   radiusM: number | null;
   titikLokasi: { nama: string; lat: number; lng: number; radiusM: number } | null;
   tempat: string | null;
+  keterangan: string | null;
   status: "menunggu" | "diterima" | "ditolak";
   alasan: string | null;
   catatan: string | null;
@@ -187,6 +188,7 @@ export default function AbsenLuarPage() {
                   {r.tempat && <b className="block text-fg">{r.tempat}</b>}
                   {r.alasan}
                 </p>
+                {r.keterangan && <p className="mt-2 whitespace-pre-line break-words text-sm text-fg"><b>Kerja:</b> {r.keterangan}</p>}
 
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtle">
                   <span>
